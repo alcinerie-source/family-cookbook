@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Family Cookbook</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600&family=Young+Serif&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/mammoth@1.8.0/mammoth.browser.min.js"></script>
+<style>
+:root{--bg:#f6f6f2;--card:#fff;--ink:#1c2430;--mute:#66707e;--acc:#1f4fa3;--accsoft:#e3eaf7;--line:#d9dde3;--star:#d99a0b}
+@media(prefers-color-scheme:dark){:root{--bg:#141a22;--card:#1d2530;--ink:#eef1f5;--mute:#9aa5b4;--acc:#7ea6ec;--accsoft:#25324a;--line:#303b4a;--star:#f0b429}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif}
+h1,h2,h3{font-family:'Young Serif',Georgia,serif;font-weight:400;margin:0}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer;border:1px solid var(--line);background:var(--card);border-radius:8px;padding:8px 14px}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+button.pri:disabled{opacity:.6}
+button.link{border:0;background:none;color:var(--mute);padding:6px 8px;text-decoration:underline}
+input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+textarea{min-height:110px;resize:vertical}
+:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+[hidden]{display:none!important}
+.wrap{max-width:1000px;margin:0 auto;padding:18px 16px 60px}
+#login{max-width:340px;margin:12vh auto;padding:0 16px}
+#login h1{font-size:34px;margin-bottom:6px}
+#login p{color:var(--mute);margin:0 0 18px}
+#login input{margin-bottom:10px}
+label.keep{display:flex;gap:8px;align-items:center;font-weight:400;font-size:14px;margin:2px 0 8px;color:var(--mute)}
+label.keep input{width:auto;margin:0}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:14px;text-align:center;color:var(--mute)}
+.drop.over{border-color:var(--acc);background:var(--accsoft);color:var(--ink)}
+.drop input{margin-top:8px}
+.err{color:#c0392b;min-height:1.4em;font-size:14px}
+header.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-content:space-between;margin-bottom:16px}
+header.top h1{font-size:30px}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.bar input{flex:1 1 260px}
+.bar select{flex:0 0 auto;width:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.chip{border-radius:99px;padding:5px 13px;font-size:14px}
+.chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.grid{align-items:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:26px 18px}
+.rc{background:none;border:0;padding:0;text-align:left;display:flex;flex-direction:column;justify-content:flex-start;align-self:start;width:100%}
+.plate.empty{background:radial-gradient(circle,transparent 62%,var(--line) 62.5%,var(--line) 64%,transparent 64.5%),var(--accsoft)}
+.plate{aspect-ratio:1;border-radius:50%;border:5px solid var(--acc);box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--acc);background:var(--accsoft) center/cover;display:grid;place-items:center;margin:4px 4px 12px}
+.rc h3{font-size:19px;line-height:1.25}
+.sub{color:var(--mute);font-size:14px}
+.stars{color:var(--star);letter-spacing:2px;min-height:1.6em}
+.empty{grid-column:1/-1;color:var(--mute);padding:30px 0}
+dialog{border:0;border-radius:14px;padding:0;width:calc(100% - 24px);max-width:640px;max-height:92vh;background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(10,14,20,.55)}
+.in{padding:22px}
+.dph{width:100%;max-height:320px;object-fit:cover;border-radius:10px;margin-bottom:14px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}
+.tag{background:var(--accsoft);color:var(--acc);border-radius:99px;padding:2px 10px;font-size:13px}
+.rate button{border:0;background:none;font-size:28px;padding:0 2px;color:var(--line);line-height:1}
+.rate button.on{color:var(--star)}
+.acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px;justify-content:space-between}
+dialog h2{font-size:26px}
+dialog h3{font-size:19px;margin:18px 0 6px}
+dialog ul,dialog ol{padding-left:22px;margin:0}
+dialog li{margin-bottom:5px}
+label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
+.row{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.checks{display:flex;flex-wrap:wrap;gap:6px 14px}
+.checks label{font-weight:400;margin:0;display:flex;gap:6px;align-items:center}
+.checks input{width:auto}
+#toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:8px;z-index:99;max-width:90%}
+</style>
+</head>
+<body>
+
+<form id="login" hidden>
+  <h1>Family Cookbook</h1>
+  <p>Sign in with the email and password you were given.</p>
+  <input id="em" type="email" placeholder="Email" autocomplete="off" required>
+  <input id="pw" type="password" placeholder="Password" autocomplete="off" required>
+  <label class="keep"><input type="checkbox" id="keep"> Keep me signed in on this device</label>
+  <div class="err" id="lerr"></div>
+  <button class="pri" type="submit">Sign in</button>
+</form>
+
+<div id="app" class="wrap" hidden>
+  <header class="top">
+    <h1>Family Cookbook</h1>
+    <div class="tools">
+      <button class="pri" id="add">Add recipe</button>
+      <button id="exp">Download backup</button>
+      <button class="link" id="out">Sign out</button>
+    </div>
+  </header>
+  <div class="bar">
+    <input id="q" type="search" placeholder="Search by title or ingredients, e.g. chicken, rice" aria-label="Search recipes">
+    <select id="sort" aria-label="Sort recipes">
+      <option value="new">Newest</option>
+      <option value="top">Top rated</option>
+      <option value="az">A to Z</option>
+    </select>
+  </div>
+  <div class="chips" id="chips"></div>
+  <div class="grid" id="grid"></div>
+</div>
+
+<dialog id="view"><div class="in" id="vin"></div></dialog>
+<dialog id="edit"><form class="in" id="form">
+  <h2 id="ftitle">Add recipe</h2>
+  <div id="impw">
+    <label for="imp">Import from a file (optional)</label>
+    <div class="drop" data-msg="Drag a Word (.docx) or text recipe here to fill in the form"><span class="fn">Drag a Word (.docx) or text recipe here to fill in the form</span><input id="imp" type="file" accept=".docx,.txt,.md"></div>
+  </div>
+  <label for="rtitle">Title</label><input id="rtitle" name="rtitle" required>
+  <label>Types (pick as many as fit)</label>
+  <div class="checks" id="tchecks"></div>
+  <input name="other" placeholder="Other types, separated by commas" style="margin-top:8px">
+  <div class="row">
+    <div><label for="serv">Servings</label><input id="serv" name="serv"></div>
+    <div><label for="prep">Prep (min)</label><input id="prep" name="prep" type="number" min="0"></div>
+    <div><label for="cook">Cook (min)</label><input id="cook" name="cook" type="number" min="0"></div>
+  </div>
+  <label for="ing">Ingredients (one per line)</label><textarea id="ing" name="ing" required></textarea>
+  <label for="steps">Steps (one per line)</label><textarea id="steps" name="steps" required></textarea>
+  <label for="notes">Notes</label><textarea id="notes" name="notes" style="min-height:70px"></textarea>
+  <label for="src">Where it came from</label><input id="src" name="src" placeholder="Grandma, a link, a cookbook">
+  <label for="photo">Photo of the finished dish</label>
+  <div class="drop" data-msg="Drag a photo here, or choose one"><span class="fn">Drag a photo here, or choose one</span><input id="photo" name="photo" type="file" accept="image/*"></div>
+  <label for="orig">Keep the original on file (photo, PDF, Word, or text)</label>
+  <div class="drop" data-msg="Drag the original recipe here, or choose a file"><span class="fn">Drag the original recipe here, or choose a file</span><input id="orig" name="orig" type="file" accept="image/*,application/pdf,.docx,.txt"></div>
+  <label class="keep" id="rmp" hidden><input type="checkbox" name="rmphoto"> Remove the current dish photo when I save</label>
+  <label class="keep" id="rmo" hidden><input type="checkbox" name="rmorig"> Remove the original file when I save</label>
+  <div class="err" id="ferr"></div>
+  <div class="acts"><span><button type="button" id="fdel" class="link" hidden>Delete recipe</button></span><span><button type="button" id="cancel">Cancel</button> <button class="pri" type="submit" id="save">Save recipe</button></span></div>
+</form></dialog>
+<div id="toast" hidden></div>
+
+<script>
+const SB_URL = 'https://iqdblzmxjxxnrchgcizu.supabase.co';
+const SB_KEY = 'sb_publishable_Opmc6cf_KOdc_IY3qGCCBw_J1nc0o9l';
+const TYPES = ['Meal','Crockpot','Soup','Breakfast','Side','Appetizer','Dessert','Baking','Drink'];
+/* Sign-in lasts only until the browser tab or window closes, unless "Keep me signed in" is checked. */
+const keepOn = () => localStorage.getItem('cb_keep') === '1';
+const store = {
+  getItem: k => sessionStorage.getItem(k) ?? localStorage.getItem(k),
+  setItem: (k, v) => { const [on, off] = keepOn() ? [localStorage, sessionStorage] : [sessionStorage, localStorage]; on.setItem(k, v); off.removeItem(k); },
+  removeItem: k => { sessionStorage.removeItem(k); localStorage.removeItem(k); }
+};
+const db = supabase.createClient(SB_URL, SB_KEY, {auth: {storage: store}});
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let me = null, recipes = [], ratings = [], urls = {}, filt = null, editing = null;
+
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.h);toast.h=setTimeout(()=>t.hidden=true,3500)}
+
+/* ---- sign in ---- */
+$('#login').onsubmit = async e => {
+  e.preventDefault();
+  if ($('#keep').checked) localStorage.setItem('cb_keep', '1'); else localStorage.removeItem('cb_keep');
+  const {error} = await db.auth.signInWithPassword({email:$('#em').value.trim(), password:$('#pw').value});
+  $('#lerr').textContent = error ? 'Could not sign in. Check your email and password.' : '';
+};
+$('#out').onclick = () => { localStorage.removeItem('cb_keep'); db.auth.signOut(); };
+db.auth.onAuthStateChange((ev, s) => {
+  me = s?.user || null;
+  $('#login').hidden = !!me; $('#app').hidden = !me;
+  if (me && ev !== 'TOKEN_REFRESHED') setTimeout(load, 0);
+});
+
+/* ---- data ---- */
+async function load(){
+  const [r, t] = await Promise.all([
+    db.from('recipes').select('*').order('created_at',{ascending:false}),
+    db.from('ratings').select('*')
+  ]);
+  if (r.error || t.error) return toast('Could not load recipes: ' + (r.error||t.error).message);
+  recipes = r.data; ratings = t.data; urls = {};
+  const paths = recipes.map(x => x.photo_path).filter(Boolean);
+  if (paths.length){
+    const s = await db.storage.from('recipe-photos').createSignedUrls(paths, 3600);
+    (s.data || []).forEach(x => { if (x.signedUrl) urls[x.path] = x.signedUrl; });
+  }
+  render();
+}
+const avg = id => { const a = ratings.filter(x => x.recipe_id === id); return a.length ? {v:a.reduce((s,x)=>s+x.stars,0)/a.length, n:a.length} : null };
+const mine = id => ratings.find(x => x.recipe_id === id && x.user_id === me.id)?.stars || 0;
+const starText = v => '★'.repeat(Math.round(v)) + '☆'.repeat(5 - Math.round(v));
+
+/* ---- list ---- */
+function render(){
+  const terms = $('#q').value.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
+  const types = [...new Set(recipes.flatMap(r => r.types))].sort();
+  if (filt && !types.includes(filt)) filt = null;
+  $('#chips').innerHTML = types.length
+    ? ['All', ...types].map(t => `<button class="chip ${(t==='All'?!filt:filt===t)?'on':''}" data-t="${esc(t)}">${esc(t)}</button>`).join('') : '';
+  $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { filt = b.dataset.t === 'All' ? null : b.dataset.t; render(); });
+  let list = recipes.filter(r =>
+    (!filt || r.types.includes(filt)) &&
+    terms.every(t => r.title.toLowerCase().includes(t) || r.ingredient_names.some(n => n.includes(t))));
+  const so = $('#sort').value;
+  if (so === 'top') list.sort((a,b) => (avg(b.id)?.v||0) - (avg(a.id)?.v||0));
+  if (so === 'az') list.sort((a,b) => a.title.localeCompare(b.title));
+  $('#grid').innerHTML = list.length ? list.map(r => {
+    const a = avg(r.id), u = urls[r.photo_path];
+    return `<button class="rc" data-id="${r.id}">
+      <div class="plate${u ? '' : ' empty'}" ${u ? `style="background-image:url('${esc(u)}')"` : ''}></div>
+      <h3>${esc(r.title)}</h3>
+      <div class="stars" title="${a ? a.v.toFixed(1) : 'Not rated yet'}">${a ? starText(a.v) : ''}</div>
+      <div class="sub">${esc(r.types.join(', '))}</div></button>`;
+  }).join('') : `<div class="empty">${recipes.length ? 'No recipes match. Try fewer ingredients or clear the type filter.' : 'No recipes yet. Select Add recipe to start the cookbook.'}</div>`;
+  $('#grid').querySelectorAll('.rc').forEach(b => b.onclick = () => show(b.dataset.id));
+}
+$('#q').oninput = render; $('#sort').onchange = render;
+
+/* ---- detail ---- */
+function show(id){
+  const r = recipes.find(x => x.id === id); if (!r) return;
+  const a = avg(id), m = mine(id), u = urls[r.photo_path];
+  const mins = [r.prep_minutes ? `Prep ${r.prep_minutes} min` : '', r.cook_minutes ? `Cook ${r.cook_minutes} min` : '', r.servings ? `Serves ${esc(r.servings)}` : ''].filter(Boolean).join(', ');
+  const src = /^https?:\/\//i.test(r.source || '') ? `<a href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">${esc(r.source)}</a>` : esc(r.source);
+  $('#vin').innerHTML = `
+    ${u ? `<img class="dph" src="${esc(u)}" alt="${esc(r.title)}">` : ''}
+    <h2>${esc(r.title)}</h2>
+    <div class="tags">${r.types.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
+    <div class="sub">${mins}</div>
+    <div class="rate" role="group" aria-label="Your rating">${[1,2,3,4,5].map(n => `<button data-n="${n}" class="${n<=m?'on':''}" aria-label="${n} stars">★</button>`).join('')}</div>
+    <div class="sub">${a ? `Family average ${a.v.toFixed(1)} from ${a.n} rating${a.n>1?'s':''}` : 'No ratings yet. Tap a star to rate it.'}</div>
+    <h3>Ingredients</h3><ul>${r.ingredients.map(i => `<li>${esc(i.text)}</li>`).join('')}</ul>
+    <h3>Steps</h3><ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
+    ${r.notes ? `<h3>Notes</h3><p>${esc(r.notes)}</p>` : ''}
+    ${r.source ? `<p class="sub">From: ${src}</p>` : ''}
+    <div class="acts"><button id="del" class="link">Delete</button><span>${r.original_path ? '<button id="vorig">View original</button> ' : ''}<button id="ed">Edit</button> <button class="pri" id="cl">Close</button></span></div>`;
+  $('#vin').querySelectorAll('.rate button').forEach(b => b.onclick = async () => {
+    const {error} = await db.from('ratings').upsert({recipe_id:id, user_id:me.id, stars:+b.dataset.n, updated_at:new Date().toISOString()});
+    if (error) return toast('Could not save rating: ' + error.message);
+    await load(); show(id);
+  });
+  const vo = $('#vorig');
+  if (vo) vo.onclick = async () => {
+    const w = window.open('about:blank', '_blank');
+    const s = await db.storage.from('recipe-photos').createSignedUrl(r.original_path, 600);
+    if (s.data?.signedUrl && w) w.location.href = s.data.signedUrl;
+    else { if (w) w.close(); toast('Could not open the original file'); }
+  };
+  $('#cl').onclick = () => $('#view').close();
+  $('#ed').onclick = () => { $('#view').close(); openForm(r); };
+  $('#del').onclick = async () => {
+    if (!confirm(`Delete "${r.title}" for everyone? This cannot be undone.`)) return;
+    const {error} = await db.from('recipes').delete().eq('id', id);
+    if (error) return toast('Could not delete: ' + error.message);
+    const files = [r.photo_path, r.original_path].filter(Boolean);
+    if (files.length) await db.storage.from('recipe-photos').remove(files);
+    $('#view').close(); load();
+  };
+  if (!$('#view').open) $('#view').showModal();
+}
+
+/* ---- add / edit ---- */
+function openForm(r){
+  editing = r || null;
+  const f = $('#form'); f.reset(); $('#ferr').textContent = '';
+  document.querySelectorAll('.drop').forEach(d => d.querySelector('.fn').textContent = d.dataset.msg);
+  $('#impw').hidden = !!r;
+  $('#rmp').hidden = !(r && r.photo_path); $('#rmo').hidden = !(r && r.original_path); $('#fdel').hidden = !r;
+  $('#ftitle').textContent = r ? 'Edit recipe' : 'Add recipe';
+  const extra = r ? r.types.filter(t => !TYPES.includes(t)) : [];
+  $('#tchecks').innerHTML = TYPES.map(t => `<label><input type="checkbox" name="t" value="${t}" ${r && r.types.includes(t) ? 'checked' : ''}>${t}</label>`).join('');
+  if (r){
+    const set = (n, v) => f.elements[n].value = v ?? '';
+    set('rtitle', r.title); set('serv', r.servings); set('prep', r.prep_minutes); set('cook', r.cook_minutes);
+    set('ing', r.ingredients.map(i => i.text).join('\n')); set('steps', r.steps.join('\n'));
+    set('notes', r.notes); set('src', r.source); set('other', extra.join(', '));
+  }
+  $('#edit').showModal();
+}
+document.querySelectorAll('.drop').forEach(d => {
+  const inp = d.querySelector('input'), fn = d.querySelector('.fn');
+  ['dragenter','dragover'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.add('over'); }));
+  ['dragleave','drop'].forEach(ev => d.addEventListener(ev, e => { e.preventDefault(); d.classList.remove('over'); }));
+  d.addEventListener('drop', e => { if (e.dataTransfer.files.length){ inp.files = e.dataTransfer.files; inp.dispatchEvent(new Event('change')); } });
+  inp.addEventListener('change', () => { fn.textContent = inp.files[0] ? inp.files[0].name : d.dataset.msg; });
+});
+/* Import a Word (.docx) or text recipe: find the title, Ingredients and Directions, and fill in the form */
+function parseRecipe(text){
+  const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
+  const isIng = /^ingredients:?$/i, isStep = /^(directions|steps|instructions|method|preparation):?$/i, isNote = /^notes?:?$/i;
+  let title = '', mode = '';
+  const out = {ing:[], steps:[], notes:[]};
+  for (const l of lines){
+    if (isIng.test(l)) { mode = 'ing'; continue; }
+    if (isStep.test(l)) { mode = 'steps'; continue; }
+    if (isNote.test(l)) { mode = 'notes'; continue; }
+    if ((mode === 'ing' || (mode === '' && title)) && /^\d+[.)]\s+/.test(l)) mode = 'steps';
+    const c = l.replace(/^[-•*●▪]\s*/, '').replace(/^\d+[.)]\s+/, '');
+    if (!mode) { if (!title) title = c; } else out[mode].push(c);
+  }
+  return {title, ...out};
+}
+async function docxLines(buf){
+  const html = (await mammoth.convertToHtml({arrayBuffer: buf})).value;
+  const d = new DOMParser().parseFromString(html, 'text/html'), out = [];
+  d.body.childNodes.forEach(n => {
+    if (n.nodeType !== 1) return;
+    if (n.tagName === 'OL') n.querySelectorAll('li').forEach(li => out.push('1. ' + li.textContent.trim()));
+    else if (n.tagName === 'UL') n.querySelectorAll('li').forEach(li => out.push(li.textContent.trim()));
+    else out.push(n.textContent.trim());
+  });
+  return out.join('\n');
+}
+$('#imp').addEventListener('change', async () => {
+  const file = $('#imp').files[0]; if (!file) return;
+  try {
+    let text;
+    if (/\.docx$/i.test(file.name)) text = await docxLines(await file.arrayBuffer());
+    else if (/\.(txt|md)$/i.test(file.name)) text = await file.text();
+    else throw new Error('Use a Word (.docx) or text (.txt) file.');
+    const p = parseRecipe(text);
+    if (!p.ing.length && !p.steps.length) throw new Error('No "Ingredients" or "Directions" headings were found.');
+    const f = $('#form'), set = (n, v) => f.elements[n].value = v;
+    if (p.title) set('rtitle', p.title);
+    set('ing', p.ing.join('\n')); set('steps', p.steps.join('\n'));
+    if (p.notes.length) set('notes', p.notes.join('\n'));
+    $('#ferr').textContent = ''; toast('Filled in from the file. Check it, pick the types, then save.');
+  } catch (err) { $('#ferr').textContent = 'Could not read that file: ' + err.message; }
+});
+$('#add').onclick = () => openForm(null);
+$('#cancel').onclick = () => $('#edit').close();
+$('#fdel').onclick = async () => {
+  const r = editing;
+  if (!r || !confirm(`Delete "${r.title}" for everyone? This cannot be undone.`)) return;
+  const {error} = await db.from('recipes').delete().eq('id', r.id);
+  if (error) return toast('Could not delete: ' + error.message);
+  const files = [r.photo_path, r.original_path].filter(Boolean);
+  if (files.length) await db.storage.from('recipe-photos').remove(files);
+  $('#edit').close(); toast('Recipe deleted'); load();
+};
+
+function shrink(file, max = 1000){
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * s); c.height = Math.round(img.height * s);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      c.toBlob(b => b ? res(b) : rej(new Error('Could not process the photo')), 'image/jpeg', .8);
+    };
+    img.onerror = () => rej(new Error('Could not read that photo. Try a JPG or PNG.'));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+$('#form').onsubmit = async e => {
+  e.preventDefault();
+  const f = e.target, g = n => f.elements[n].value, btn = $('#save');
+  const lines = v => v.split('\n').map(s => s.trim()).filter(Boolean);
+  const num = v => v === '' ? null : parseInt(v, 10);
+  const ing = lines(g('ing'));
+  const types = [...f.querySelectorAll('[name=t]:checked')].map(x => x.value)
+    .concat(g('other').split(',').map(s => s.trim()).filter(Boolean));
+  const row = {
+    title: g('rtitle').trim(), servings: g('serv').trim() || null,
+    prep_minutes: num(g('prep')), cook_minutes: num(g('cook')),
+    ingredients: ing.map(text => ({text})), ingredient_names: ing.map(s => s.toLowerCase()),
+    steps: lines(g('steps')), notes: g('notes').trim() || null, source: g('src').trim() || null,
+    types: [...new Set(types)], updated_at: new Date().toISOString()
+  };
+  btn.disabled = true; $('#ferr').textContent = '';
+  try {
+    let oldPhoto = null, oldOrig = null;
+    const file = f.elements.photo.files[0];
+    if (file){
+      if (!file.type.startsWith('image/')) throw new Error('The dish photo must be an image (JPG or PNG). For Word or text recipes, use the import box at the top.');
+      const blob = await shrink(file), path = crypto.randomUUID() + '.jpg';
+      const up = await db.storage.from('recipe-photos').upload(path, blob, {contentType:'image/jpeg'});
+      if (up.error) throw up.error;
+      row.photo_path = path; oldPhoto = editing?.photo_path;
+    }
+    const of = f.elements.orig.files[0];
+    if (of){
+      if (of.size > 15 * 1024 * 1024) throw new Error('The original file is over 15 MB.');
+      const img = of.type.startsWith('image/');
+      const ext = img ? 'jpg' : (of.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
+      const blob2 = img ? await shrink(of, 1800) : of, p2 = 'orig-' + crypto.randomUUID() + '.' + ext;
+      const up2 = await db.storage.from('recipe-photos').upload(p2, blob2, {contentType: img ? 'image/jpeg' : (of.type || 'application/octet-stream')});
+      if (up2.error) throw up2.error;
+      row.original_path = p2; oldOrig = editing?.original_path;
+    }
+    if (editing && f.elements.rmphoto.checked && !file) { row.photo_path = null; oldPhoto = editing.photo_path; }
+    if (editing && f.elements.rmorig.checked && !of) { row.original_path = null; oldOrig = editing.original_path; }
+    const res = editing ? await db.from('recipes').update(row).eq('id', editing.id) : await db.from('recipes').insert(row);
+    if (res.error) throw res.error;
+    const gone = [oldPhoto, oldOrig].filter(Boolean);
+    if (gone.length) await db.storage.from('recipe-photos').remove(gone);
+    $('#edit').close(); toast('Recipe saved'); load();
+  } catch (err) {
+    $('#ferr').textContent = 'Could not save: ' + err.message;
+  }
+  btn.disabled = false;
+};
+
+/* ---- backup ---- */
+$('#exp').onclick = () => {
+  const b = new Blob([JSON.stringify({exported:new Date().toISOString(), recipes, ratings}, null, 2)], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(b);
+  a.download = 'family-cookbook-backup-' + new Date().toISOString().slice(0,10) + '.json';
+  a.click();
+};
+</script>
+</body>
+</html>
