@@ -54,7 +54,17 @@ header.top h1{font-size:30px}
 .rc h3{font-size:19px;line-height:1.25}
 .sub{color:var(--mute);font-size:14px}
 .stars{color:var(--star);letter-spacing:2px;min-height:1.6em}
-.empty{grid-column:1/-1;color:var(--mute);padding:30px 0}
+.list{display:flex;flex-direction:column}
+.item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;background:none;padding:12px 4px}
+.item:hover{background:var(--accsoft)}
+.it{display:flex;flex-direction:column;flex:1;min-width:0}
+.tt{font-family:'Young Serif',Georgia,serif;font-size:18px;line-height:1.3}
+.item .plate{width:56px;margin:0;border-width:3px;flex:none}
+.item .stars{min-height:0;white-space:nowrap}
+.sec{font-size:20px;margin:26px 0 4px}
+.rev{background:#fdf2d0;color:#8a5a00;border:1px solid #e0b64a;border-radius:99px;padding:1px 10px;font-size:12px;white-space:nowrap}
+.chip.rv{border-color:#e0b64a;background:#fdf2d0;color:#8a5a00}
+.empty{color:var(--mute);padding:30px 0}
 dialog{border:0;border-radius:14px;padding:0;width:calc(100% - 24px);max-width:640px;max-height:92vh;background:var(--card);color:var(--ink)}
 dialog::backdrop{background:rgba(10,14,20,.55)}
 .in{padding:22px}
@@ -107,7 +117,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
     </select>
   </div>
   <div class="chips" id="chips"></div>
-  <div class="grid" id="grid"></div>
+  <div class="list" id="grid"></div>
 </div>
 
 <dialog id="view"><div class="in" id="vin"></div></dialog>
@@ -120,7 +130,8 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <label for="rtitle">Title</label><input id="rtitle" name="rtitle" required>
   <label>Types (pick as many as fit)</label>
   <div class="checks" id="tchecks"></div>
-  <input name="other" placeholder="Other types, separated by commas" style="margin-top:8px">
+  <div style="display:flex;gap:8px;margin-top:8px"><input id="newsec" name="other" placeholder="New section, e.g. Slow cooker"><button type="button" id="addsec" style="white-space:nowrap">Add section</button></div>
+  <label class="keep" style="margin-top:12px"><input type="checkbox" name="review"> Needs review (flags this recipe so it is easy to find and fix)</label>
   <div class="row">
     <div><label for="serv">Servings</label><input id="serv" name="serv"></div>
     <div><label for="prep">Prep (min)</label><input id="prep" name="prep" type="number" min="0"></div>
@@ -146,7 +157,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <label for="btypes">Types to give every imported recipe (optional)</label>
   <input id="btypes" placeholder="e.g. Meal, Crockpot">
   <label class="keep"><input type="checkbox" id="bkeep" checked> Keep each original file on its recipe</label>
-  <div id="blist" style="margin:12px 0;max-height:240px;overflow:auto"></div>
+  <div id="blist" style="margin:12px 0;max-height:340px;overflow:auto"></div>
   <div class="err" id="berr"></div>
   <div class="acts"><button type="button" id="bclose">Close</button><button class="pri" type="button" id="bgo" disabled>Import</button></div>
 </div></dialog>
@@ -156,6 +167,8 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
 const SB_URL = 'https://iqdblzmxjxxnrchgcizu.supabase.co';
 const SB_KEY = 'sb_publishable_Opmc6cf_KOdc_IY3qGCCBw_J1nc0o9l';
 const TYPES = ['Meal','Crockpot','Soup','Breakfast','Side','Appetizer','Dessert','Baking','Drink','Vegetarian'];
+const REVIEW = 'Needs review', SHOW_ICONS = false;
+const allTypes = () => [...new Set([...TYPES, ...recipes.flatMap(r => r.types)])].filter(t => t !== REVIEW).sort((a, b) => a.localeCompare(b));
 /* Sign-in lasts only until the browser tab or window closes, unless "Keep me signed in" is checked. */
 const keepOn = () => localStorage.getItem('cb_keep') === '1';
 const store = {
@@ -232,10 +245,10 @@ function plate(r, u){
 /* ---- list ---- */
 function render(){
   const terms = $('#q').value.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
-  const types = [...new Set(recipes.flatMap(r => r.types))].sort();
+  const types = [...new Set(recipes.flatMap(r => r.types))].sort((a, b) => a === REVIEW ? -1 : b === REVIEW ? 1 : a.localeCompare(b));
   if (filt && !types.includes(filt)) filt = null;
   $('#chips').innerHTML = types.length
-    ? ['All', ...types].map(t => `<button class="chip ${(t==='All'?!filt:filt===t)?'on':''}" data-t="${esc(t)}">${esc(t)}</button>`).join('') : '';
+    ? ['All', ...types].map(t => `<button class="chip ${(t==='All'?!filt:filt===t)?'on':''}${t===REVIEW?' rv':''}" data-t="${esc(t)}">${esc(t)}</button>`).join('') : '';
   $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { filt = b.dataset.t === 'All' ? null : b.dataset.t; render(); });
   let list = recipes.filter(r =>
     (!filt || r.types.includes(filt)) &&
@@ -243,15 +256,21 @@ function render(){
   const so = $('#sort').value;
   if (so === 'top') list.sort((a,b) => (avg(b.id)?.v||0) - (avg(a.id)?.v||0));
   if (so === 'az') list.sort((a,b) => a.title.localeCompare(b.title));
-  $('#grid').innerHTML = list.length ? list.map(r => {
-    const a = avg(r.id), u = urls[r.photo_path];
-    return `<button class="rc" data-id="${r.id}">
-      ${plate(r, u)}
-      <h3>${esc(r.title)}</h3>
-      <div class="stars" title="${a ? a.v.toFixed(1) : 'Not rated yet'}">${a ? starText(a.v) : ''}</div>
-      <div class="sub">${esc(r.types.join(', '))}</div></button>`;
-  }).join('') : `<div class="empty">${recipes.length ? 'No recipes match. Try fewer ingredients or clear the type filter.' : 'No recipes yet. Select Add recipe to start the cookbook.'}</div>`;
-  $('#grid').querySelectorAll('.rc').forEach(b => b.onclick = () => show(b.dataset.id));
+  const item = r => {
+    const a = avg(r.id), rv = r.types.includes(REVIEW);
+    return `<button class="item" data-id="${r.id}">${SHOW_ICONS ? plate(r, urls[r.photo_path]) : ''}<span class="it"><span class="tt">${esc(r.title)}</span><span class="sub">${esc(r.types.filter(t => t !== REVIEW).join(', '))}</span></span>${rv ? '<span class="rev">Needs review</span>' : ''}<span class="stars" title="${a ? a.v.toFixed(1) : 'Not rated yet'}">${a ? starText(a.v) : ''}</span></button>`;
+  };
+  let html;
+  if (!list.length) html = `<div class="empty">${recipes.length ? 'No recipes match. Try fewer ingredients or clear the section filter.' : 'No recipes yet. Select Add recipe to start the cookbook.'}</div>`;
+  else if (filt || terms.length) html = list.map(item).join('');
+  else {
+    const g = new Map();
+    list.forEach(r => (r.types.length ? r.types : ['Unsorted']).forEach(t => { if (!g.has(t)) g.set(t, []); g.get(t).push(r); }));
+    const keys = [...g.keys()].sort((x, y) => x === REVIEW ? -1 : y === REVIEW ? 1 : x === 'Unsorted' ? 1 : y === 'Unsorted' ? -1 : x.localeCompare(y));
+    html = keys.map(k => `<h2 class="sec">${esc(k)} <span class="sub">${g.get(k).length}</span></h2>` + g.get(k).map(item).join('')).join('');
+  }
+  $('#grid').innerHTML = html;
+  $('#grid').querySelectorAll('.item').forEach(b => b.onclick = () => show(b.dataset.id));
 }
 $('#q').oninput = render; $('#sort').onchange = render;
 
@@ -304,15 +323,15 @@ function openForm(r){
   const f = $('#form'); f.reset(); $('#ferr').textContent = '';
   document.querySelectorAll('.drop').forEach(d => d.querySelector('.fn').textContent = d.dataset.msg);
   $('#impw').hidden = !!r;
+  f.elements.review.checked = !!(r && r.types.includes(REVIEW));
   $('#rmp').hidden = !(r && r.photo_path); $('#rmo').hidden = !(r && r.original_path); $('#fdel').hidden = !r;
   $('#ftitle').textContent = r ? 'Edit recipe' : 'Add recipe';
-  const extra = r ? r.types.filter(t => !TYPES.includes(t)) : [];
-  $('#tchecks').innerHTML = TYPES.map(t => `<label><input type="checkbox" name="t" value="${t}" ${r && r.types.includes(t) ? 'checked' : ''}>${t}</label>`).join('');
+    $('#tchecks').innerHTML = allTypes().map(t => `<label><input type="checkbox" name="t" value="${esc(t)}" ${r && r.types.includes(t) ? 'checked' : ''}>${esc(t)}</label>`).join('');
   if (r){
     const set = (n, v) => f.elements[n].value = v ?? '';
     set('rtitle', r.title); set('serv', r.servings); set('prep', r.prep_minutes); set('cook', r.cook_minutes);
     set('ing', r.ingredients.map(i => i.text).join('\n')); set('steps', r.steps.join('\n'));
-    set('notes', r.notes); set('src', r.source); set('other', extra.join(', '));
+    set('notes', r.notes); set('src', r.source); 
   }
   $('#edit').showModal();
 }
@@ -367,6 +386,16 @@ $('#imp').addEventListener('change', async () => {
   } catch (err) { $('#ferr').textContent = 'Could not read that file: ' + err.message; }
 });
 $('#add').onclick = () => openForm(null);
+$('#addsec').onclick = () => {
+  const inp = $('#newsec');
+  inp.value.split(',').map(x => x.trim()).filter(Boolean).forEach(name => {
+    const have = [...document.querySelectorAll('#tchecks input')].find(i => i.value.toLowerCase() === name.toLowerCase());
+    if (have) { have.checked = true; return; }
+    const l = document.createElement('label'), i = document.createElement('input');
+    i.type = 'checkbox'; i.name = 't'; i.value = name; i.checked = true; l.append(i, name); $('#tchecks').append(l);
+  });
+  inp.value = '';
+};
 $('#cancel').onclick = () => $('#edit').close();
 $('#fdel').onclick = async () => {
   const r = editing;
@@ -406,7 +435,7 @@ $('#form').onsubmit = async e => {
     prep_minutes: num(g('prep')), cook_minutes: num(g('cook')),
     ingredients: ing.map(text => ({text})), ingredient_names: ing.map(s => s.toLowerCase()),
     steps: lines(g('steps')), notes: g('notes').trim() || null, source: g('src').trim() || null,
-    types: [...new Set(types)], updated_at: new Date().toISOString()
+    types: [...new Set(f.elements.review.checked ? [...types, REVIEW] : types)], updated_at: new Date().toISOString()
   };
   btn.disabled = true; $('#ferr').textContent = '';
   try {
@@ -463,15 +492,22 @@ $('#bfiles').addEventListener('change', async () => {
       else if (/\.(txt|md)$/i.test(file.name)) text = await file.text();
       else throw new Error('not a Word or text file');
       const p = parseRecipe(text);
-      if (!p.title || !p.ing.length || !p.steps.length) throw new Error('could not find a title, ingredients, and steps');
+      q.why = [];
+      if (!p.title) { p.title = file.name.replace(/\.[^.]+$/, ''); q.why.push('no title found, used the file name'); }
+      if (!p.ing.length) q.why.push('no ingredients found');
+      if (!p.steps.length) q.why.push('no steps found');
+      if (p.ing.some(l => l.length > 140)) q.why.push('a very long ingredient line, so steps may be mixed in');
+      if (p.steps.length === 1 && p.steps[0].length > 600) q.why.push('the steps are one long paragraph');
+      if (!p.ing.length && !p.steps.length) p.raw = text;
       q.p = p;
       const key = p.title.trim().toLowerCase();
-      if (have.has(key)) q.status = 'a recipe with this title already exists, will skip';
-      else { q.ok = true; q.status = `${p.ing.length} ingredients, ${p.steps.length} steps`; have.add(key); }
+      if (have.has(key)) q.dup = true, q.status = 'a recipe with this title already exists, will skip';
+      else { q.ok = true; q.status = q.why.length ? 'will import tagged Needs review (' + q.why.join('; ') + ')' : `${p.ing.length} ingredients, ${p.steps.length} steps`; have.add(key); }
     } catch (err) { q.status = 'skipped, ' + err.message; }
     bq.push(q);
   }
-  $('#blist').innerHTML = bq.map(q => `<div class="sub">${q.ok ? '✓' : '✗'} ${esc(q.p?.title || q.file.name)}: ${esc(q.status)}</div>`).join('');
+  const nrev = bq.filter(q => q.ok && q.why.length).length, ndup = bq.filter(q => q.dup).length, nbad = bq.filter(q => !q.ok && !q.dup).length;
+  $('#blist').innerHTML = `<div class="sub" style="margin-bottom:8px">Read ${bq.length} file${bq.length === 1 ? '' : 's'}: ${bq.filter(q => q.ok).length} will import (${nrev} tagged Needs review), ${ndup} already in the cookbook, ${nbad} could not be read.</div>` + bq.map(q => `<div class="sub">${q.ok ? (q.why.length ? '!' : '✓') : '✗'} ${esc(q.p?.title || q.file.name)}: ${esc(q.status)}</div>`).join('');
   const n = bq.filter(q => q.ok).length;
   $('#bgo').disabled = !n; $('#bgo').textContent = n ? `Import ${n} recipe${n > 1 ? 's' : ''}` : 'Import';
 });
@@ -483,7 +519,7 @@ $('#bgo').onclick = async () => {
     try {
       const p = q.p;
       const row = {title: p.title, ingredients: p.ing.map(text => ({text})), ingredient_names: p.ing.map(s => s.toLowerCase()),
-        steps: p.steps, notes: p.notes.join('\n') || null, types};
+        steps: p.steps, notes: [q.why.length ? 'Review: ' + q.why.join('; ') + '.' : '', p.notes.join('\n'), p.raw || ''].filter(Boolean).join('\n\n') || null, types: q.why.length ? [...new Set([...types, REVIEW])] : types};
       if ($('#bkeep').checked){
         const ext = (q.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
         const path = 'orig-' + crypto.randomUUID() + '.' + ext;
@@ -493,14 +529,16 @@ $('#bgo').onclick = async () => {
       }
       const r = await db.from('recipes').insert(row);
       if (r.error) throw r.error;
-      done++; btn.textContent = `Importing... ${done}`;
+      done++; btn.textContent = `Importing ${done} of ${bq.filter(x => x.ok).length}...`;
     } catch (err) { failed.push(q.p.title + ': ' + err.message); }
   }
   await load();
   toast(`${done} recipe${done === 1 ? '' : 's'} imported`);
-  bq = []; $('#blist').innerHTML = ''; btn.textContent = 'Import';
+  const skipped = bq.filter(q => q.dup).length, bad = bq.filter(q => !q.ok && !q.dup).length;
+  bq = []; btn.textContent = 'Import';
+  $('#blist').innerHTML = `<div class="sub">Imported ${done}. Skipped ${skipped} already in the cookbook. ${bad} file${bad === 1 ? '' : 's'} could not be read. ${failed.length} failed to save.</div>`;
   if (failed.length) $('#berr').textContent = 'Some did not import: ' + failed.join('; ');
-  else $('#bulk').close();
+
 };
 
 /* ---- backup ---- */
