@@ -104,7 +104,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
     <div class="tools">
       <button class="pri" id="add">Add recipe</button>
       <button id="bulkbtn">Import many</button>
-      <button id="exp">Download backup</button>
+      <button id="bkbtn">Backup</button>
       <button class="link" id="out">Sign out</button>
     </div>
   </header>
@@ -160,6 +160,27 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <div id="blist" style="margin:12px 0;max-height:340px;overflow:auto"></div>
   <div class="err" id="berr"></div>
   <div class="acts"><button type="button" id="bclose">Close</button><button class="pri" type="button" id="bgo" disabled>Import</button></div>
+</div></dialog>
+<dialog id="bk"><div class="in">
+  <h2>Backup and restore</h2>
+  <h3>Readable cookbook</h3>
+  <p class="sub">One file that opens in any browser and prints cleanly, with every recipe and dish photo. This is your safety copy if the cookbook ever goes away.</p>
+  <button class="pri" id="rd">Download cookbook</button>
+  <h3>Backup file</h3>
+  <p class="sub">The recipes as data, for restoring into this or a new cookbook. Dish photos and original files are not included.</p>
+  <button id="exp">Download backup file</button>
+  <h3>Restore from a backup file</h3>
+  <div class="drop" data-msg="Drag a backup file (.json) here, or choose it"><span class="fn">Drag a backup file (.json) here, or choose it</span><input id="rfile" type="file" accept=".json,application/json"></div>
+  <div id="rinfo" class="sub" style="margin:12px 0"></div>
+  <div class="err" id="rerr"></div>
+  <details style="margin-top:18px"><summary class="sub" style="cursor:pointer">Test tools</summary>
+    <p class="sub" style="margin-top:8px">For testing the cookbook. This deletes every recipe, rating, dish photo, and original file for everyone, and it cannot be undone. Download the readable cookbook first if you want a copy.</p>
+    <label for="wipe">Type DELETE ALL to turn on the button</label>
+    <input id="wipe" autocomplete="off">
+    <button type="button" id="wipego" disabled style="margin-top:8px;border-color:#c0392b;color:#c0392b">Delete everything</button>
+    <div class="err" id="wipeerr"></div>
+  </details>
+  <div class="acts"><button type="button" id="bkclose">Close</button><button class="pri" type="button" id="rgo" disabled>Restore</button></div>
 </div></dialog>
 <div id="toast" hidden></div>
 
@@ -547,6 +568,115 @@ $('#bgo').onclick = async () => {
   $('#blist').innerHTML = `<div class="sub">Imported ${done}. Skipped ${skipped} already in the cookbook. ${bad} file${bad === 1 ? '' : 's'} could not be read. ${failed.length} failed to save.</div>`;
   if (failed.length) $('#berr').textContent = 'Some did not import: ' + failed.join('; ');
 
+};
+
+/* ---- backup dialog, readable cookbook, restore ---- */
+$('#bkbtn').onclick = () => {
+  $('#rfile').value = ''; $('#rinfo').textContent = ''; $('#rerr').textContent = ''; rdata = null;
+  $('#rgo').disabled = true; $('#rgo').textContent = 'Restore';
+  const d = $('#rfile').closest('.drop'); d.querySelector('.fn').textContent = d.dataset.msg;
+  $('#wipe').value = ''; $('#wipego').disabled = true; $('#wipeerr').textContent = ''; $('#bk details').open = false;
+  $('#bk').showModal();
+};
+$('#bkclose').onclick = () => $('#bk').close();
+
+$('#rd').onclick = async () => {
+  const btn = $('#rd'), label = btn.textContent; btn.disabled = true;
+  try {
+    const imgs = {}, withPhoto = recipes.filter(r => r.photo_path);
+    for (let i = 0; i < withPhoto.length; i++){
+      btn.textContent = `Preparing photos ${i + 1} of ${withPhoto.length}...`;
+      try {
+        const {data} = await db.storage.from('recipe-photos').download(withPhoto[i].photo_path);
+        if (data) imgs[withPhoto[i].id] = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(data); });
+      } catch (e) { /* skip a photo that cannot be read */ }
+    }
+    const sorted = [...recipes].sort((a, b) => a.title.localeCompare(b.title));
+    const toc = sorted.map(r => `<li><a href="#r-${r.id}">${esc(r.title)}</a></li>`).join('');
+    const body = sorted.map(r => {
+      const a = avg(r.id);
+      const meta = [r.servings ? `Serves ${esc(r.servings)}` : '', r.prep_minutes ? `Prep ${r.prep_minutes} min` : '', r.cook_minutes ? `Cook ${r.cook_minutes} min` : ''].filter(Boolean).join(', ');
+      return `<section class="r" id="r-${r.id}"><h2>${esc(r.title)}</h2>`
+        + (r.types.length ? `<p class="m">${esc(r.types.join(', '))}</p>` : '')
+        + (meta ? `<p class="m">${meta}</p>` : '')
+        + (a ? `<p class="m">Family rating: ${a.v.toFixed(1)} of 5 (${a.n})</p>` : '')
+        + (imgs[r.id] ? `<img src="${imgs[r.id]}" alt="">` : '')
+        + `<h3>Ingredients</h3><ul>${(r.ingredients || []).map(i => `<li>${esc(i.text)}</li>`).join('')}</ul>`
+        + `<h3>Directions</h3><ol>${(r.steps || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>`
+        + (r.notes ? `<h3>Notes</h3><p>${esc(r.notes).replace(/\n/g, '<br>')}</p>` : '')
+        + (r.source ? `<p class="m">From: ${esc(r.source)}</p>` : '') + `</section>`;
+    }).join('');
+    const doc = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Family Cookbook</title><style>body{font:16px/1.55 Georgia,serif;max-width:720px;margin:0 auto;padding:24px;color:#222}h1{font-size:34px}h2{font-size:26px;margin:0 0 4px}h3{font-size:18px;margin:16px 0 4px}.m{color:#666;margin:2px 0}img{max-width:100%;max-height:320px;border-radius:8px;margin:10px 0}.r{padding:24px 0;border-top:1px solid #ccc;page-break-inside:avoid}@media print{.toc{page-break-after:always}}</style></head><body><h1>Family Cookbook</h1><p class="m">${recipes.length} recipes, saved ${new Date().toLocaleDateString()}</p><ol class="toc">${toc}</ol>${body}</body></html>`;
+    const a2 = document.createElement('a');
+    a2.href = URL.createObjectURL(new Blob([doc], {type: 'text/html'}));
+    a2.download = 'family-cookbook-' + new Date().toISOString().slice(0, 10) + '.html';
+    a2.click();
+    const missed = withPhoto.length - Object.keys(imgs).length;
+    toast(missed ? `Cookbook downloaded. ${missed} photo${missed > 1 ? 's' : ''} could not be included.` : 'Cookbook downloaded');
+  } catch (err) { toast('Could not make the cookbook: ' + err.message); }
+  btn.textContent = label; btn.disabled = false;
+};
+
+let rdata = null;
+$('#rfile').addEventListener('change', async () => {
+  const f = $('#rfile').files[0]; rdata = null; $('#rgo').disabled = true; $('#rerr').textContent = ''; $('#rinfo').textContent = '';
+  if (!f) return;
+  try {
+    const j = JSON.parse(await f.text());
+    if (!j || !Array.isArray(j.recipes)) throw new Error('this does not look like a cookbook backup file');
+    const have = new Set(recipes.map(r => r.title.trim().toLowerCase())), seen = new Set(), add = [];
+    let dup = 0, bad = 0;
+    for (const r of j.recipes){
+      if (!r || !r.title) { bad++; continue; }
+      const k = String(r.title).trim().toLowerCase();
+      if (have.has(k) || seen.has(k)) { dup++; continue; }
+      seen.add(k);
+      const ing = Array.isArray(r.ingredients) ? r.ingredients.map(i => ({text: String(i && i.text !== undefined ? i.text : i)})) : [];
+      add.push({title: String(r.title), servings: r.servings ?? null, prep_minutes: r.prep_minutes ?? null, cook_minutes: r.cook_minutes ?? null,
+        ingredients: ing, ingredient_names: ing.map(i => i.text.toLowerCase()), steps: Array.isArray(r.steps) ? r.steps.map(String) : [],
+        notes: r.notes ?? null, source: r.source ?? null, types: Array.isArray(r.types) ? r.types.map(String) : []});
+    }
+    rdata = add;
+    $('#rinfo').textContent = `Found ${j.recipes.length} recipes: ${add.length} will be added, ${dup} already in the cookbook, ${bad} could not be read.`;
+    $('#rgo').disabled = !add.length; $('#rgo').textContent = add.length ? `Restore ${add.length} recipe${add.length > 1 ? 's' : ''}` : 'Restore';
+  } catch (err) { $('#rerr').textContent = 'Could not read that file: ' + err.message; }
+});
+$('#rgo').onclick = async () => {
+  if (!rdata || !rdata.length) return;
+  const btn = $('#rgo'); btn.disabled = true; $('#rerr').textContent = '';
+  let done = 0;
+  try {
+    for (let i = 0; i < rdata.length; i += 50){
+      const chunk = rdata.slice(i, i + 50);
+      const {error} = await db.from('recipes').insert(chunk);
+      if (error) throw error;
+      done += chunk.length; btn.textContent = `Restoring ${done} of ${rdata.length}...`;
+    }
+    $('#rinfo').textContent = `Restored ${done} recipes. Dish photos, original files, and ratings are not part of the backup file.`;
+  } catch (err) { $('#rerr').textContent = `Restored ${done}, then stopped: ${err.message}`; }
+  rdata = null; btn.textContent = 'Restore';
+  await load();
+};
+
+/* ---- test tools: delete everything ---- */
+$('#wipe').oninput = () => { $('#wipego').disabled = $('#wipe').value.trim() !== 'DELETE ALL'; };
+$('#wipego').onclick = async () => {
+  const btn = $('#wipego'); btn.disabled = true; $('#wipeerr').textContent = ''; btn.textContent = 'Deleting...';
+  try {
+    const {error} = await db.from('recipes').delete().not('id', 'is', null);
+    if (error) throw error;
+    const store = db.storage.from('recipe-photos');
+    for (let n = 0; n < 100; n++){
+      const {data, error: e2} = await store.list('', {limit: 1000});
+      if (e2) throw e2;
+      const names = (data || []).filter(o => o.id).map(o => o.name);
+      if (!names.length) break;
+      const {error: e3} = await store.remove(names);
+      if (e3) throw e3;
+    }
+    await load(); toast('Everything was deleted');
+  } catch (err) { $('#wipeerr').textContent = 'Stopped: ' + err.message; }
+  $('#wipe').value = ''; btn.textContent = 'Delete everything';
 };
 
 /* ---- backup ---- */
