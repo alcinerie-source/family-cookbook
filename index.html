@@ -46,7 +46,10 @@ header.top h1{font-size:30px}
 .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
 .grid{align-items:start;display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:26px 18px}
 .rc{background:none;border:0;padding:0;text-align:left;display:flex;flex-direction:column;justify-content:flex-start;align-self:start;width:100%}
-.plate.empty{background:radial-gradient(circle,transparent 62%,var(--line) 62.5%,var(--line) 64%,transparent 64.5%),var(--accsoft)}
+.plate.empty{border-color:var(--mute);background:radial-gradient(circle,transparent 62%,var(--line) 62.5%,var(--line) 64%,transparent 64.5%),var(--card)}
+.plate.ic{border-color:var(--rim);background:var(--tint);box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--rim);overflow:hidden}
+.plate.ic svg{width:100%;height:100%;display:block}
+.o{stroke:#3b3b46;stroke-width:1.8;stroke-linejoin:round;stroke-linecap:round}
 .plate{aspect-ratio:1;border-radius:50%;border:5px solid var(--acc);box-shadow:0 0 0 2px var(--bg),0 0 0 3px var(--acc);background:var(--accsoft) center/cover;display:grid;place-items:center;margin:4px 4px 12px}
 .rc h3{font-size:19px;line-height:1.25}
 .sub{color:var(--mute);font-size:14px}
@@ -152,7 +155,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
 <script>
 const SB_URL = 'https://iqdblzmxjxxnrchgcizu.supabase.co';
 const SB_KEY = 'sb_publishable_Opmc6cf_KOdc_IY3qGCCBw_J1nc0o9l';
-const TYPES = ['Meal','Crockpot','Soup','Breakfast','Side','Appetizer','Dessert','Baking','Drink'];
+const TYPES = ['Meal','Crockpot','Soup','Breakfast','Side','Appetizer','Dessert','Baking','Drink','Vegetarian'];
 /* Sign-in lasts only until the browser tab or window closes, unless "Keep me signed in" is checked. */
 const keepOn = () => localStorage.getItem('cb_keep') === '1';
 const store = {
@@ -200,6 +203,32 @@ const avg = id => { const a = ratings.filter(x => x.recipe_id === id); return a.
 const mine = id => ratings.find(x => x.recipe_id === id && x.user_id === me.id)?.stars || 0;
 const starText = v => '★'.repeat(Math.round(v)) + '☆'.repeat(5 - Math.round(v));
 
+/* ---- plate icons for recipes without a dish photo ---- */
+const PLATES = {
+beef:['#a8322d','#fbe6e4',`<g transform="translate(0 1.5)"><ellipse class="o" cx="35" cy="30" rx="4" ry="7" fill="#e8d9a8" transform="rotate(-20 35 30)"/><ellipse class="o" cx="65" cy="30" rx="4" ry="7" fill="#e8d9a8" transform="rotate(20 65 30)"/><ellipse class="o" cx="22" cy="44" rx="10" ry="6" fill="#fff" transform="rotate(-20 22 44)"/><ellipse class="o" cx="78" cy="44" rx="10" ry="6" fill="#fff" transform="rotate(20 78 44)"/><ellipse class="o" cx="50" cy="52" rx="24" ry="22" fill="#fff"/><ellipse cx="62" cy="40" rx="8" ry="7" fill="#3b3b46"/><ellipse class="o" cx="50" cy="63" rx="13" ry="9.5" fill="#f6b6b6"/><circle cx="45" cy="63" r="1.6" fill="#b9605f"/><circle cx="55" cy="63" r="1.6" fill="#b9605f"/><circle cx="40" cy="49" r="3" fill="#3b3b46"/><circle cx="60" cy="49" r="3" fill="#3b3b46"/><circle cx="41" cy="48" r="1" fill="#fff"/><circle cx="61" cy="48" r="1" fill="#fff"/></g>`],
+chicken:['#c98a0a','#fdf2d0',`<circle class="o" cx="43" cy="31" r="5.5" fill="#e5484d"/><circle class="o" cx="50" cy="27" r="6" fill="#e5484d"/><circle class="o" cx="57" cy="31" r="5.5" fill="#e5484d"/><circle class="o" cx="50" cy="56" r="24" fill="#fff"/><ellipse class="o" cx="50" cy="69" rx="3" ry="4" fill="#e5484d"/><path class="o" d="M44 56 L56 56 L50 65 Z" fill="#f5a524"/><circle cx="40" cy="50" r="3" fill="#3b3b46"/><circle cx="60" cy="50" r="3" fill="#3b3b46"/><circle cx="41" cy="49" r="1" fill="#fff"/><circle cx="61" cy="49" r="1" fill="#fff"/><circle cx="34" cy="59" r="4" fill="#f4a6a6"/><circle cx="66" cy="59" r="4" fill="#f4a6a6"/>`],
+shrimp:['#6b4fb3','#eeeafa',`<g transform="translate(50 50) scale(1.1) translate(-50 -50)"><path d="M70 31 C72 27 75 25 78 25 M73 35 C76 32 80 31 82 32" fill="none" stroke="#3b3b46" stroke-width="2" stroke-linecap="round"/><ellipse class="o" cx="70" cy="73" rx="8" ry="4.5" fill="#f28b6b" transform="rotate(35 70 73)"/><path d="M64 37 C40 26 22 50 38 67 C47 76 60 73 66 66" fill="none" stroke="#3b3b46" stroke-width="22" stroke-linecap="round"/><path d="M64 37 C40 26 22 50 38 67 C47 76 60 73 66 66" fill="none" stroke="#f28b6b" stroke-width="18.5" stroke-linecap="round"/><path d="M44 33 L40 44 M33 44 L31 56 M36 60 L44 63" fill="none" stroke="#d96a4a" stroke-width="2" stroke-linecap="round"/><circle cx="66" cy="34" r="3" fill="#3b3b46"/><circle cx="67" cy="33" r="1" fill="#fff"/><circle cx="59" cy="43" r="3.5" fill="#f9b0a0"/></g>`],
+turkey:['#17807b','#def3f1',`<ellipse class="o" cx="50" cy="38" rx="8" ry="19" fill="#d9822b" transform="rotate(-64 50 62)"/><ellipse class="o" cx="50" cy="38" rx="8" ry="19" fill="#e8b04a" transform="rotate(-32 50 62)"/><ellipse class="o" cx="50" cy="38" rx="8" ry="19" fill="#b5562a"/><ellipse class="o" cx="50" cy="38" rx="8" ry="19" fill="#e8b04a" transform="rotate(32 50 62)"/><ellipse class="o" cx="50" cy="38" rx="8" ry="19" fill="#d9822b" transform="rotate(64 50 62)"/><circle class="o" cx="50" cy="64" r="19" fill="#9a6a46"/><ellipse class="o" cx="50" cy="66" rx="12" ry="10" fill="#c79a6e"/><ellipse class="o" cx="50" cy="76" rx="3" ry="4" fill="#e5484d"/><path class="o" d="M46 64 L54 64 L50 71 Z" fill="#f5a524"/><circle cx="44" cy="60" r="2.6" fill="#3b3b46"/><circle cx="56" cy="60" r="2.6" fill="#3b3b46"/><circle cx="44.8" cy="59.2" r=".9" fill="#fff"/><circle cx="56.8" cy="59.2" r=".9" fill="#fff"/>`],
+pork:['#c94372','#fcebf1',`<path class="o" d="M31 36 L25 20 L43 30 Z" fill="#f08fa6"/><path class="o" d="M69 36 L75 20 L57 30 Z" fill="#f08fa6"/><circle class="o" cx="50" cy="54" r="25" fill="#f7b6c2"/><ellipse class="o" cx="50" cy="63" rx="11" ry="8" fill="#f08fa6"/><circle cx="46" cy="63" r="1.8" fill="#b5566d"/><circle cx="54" cy="63" r="1.8" fill="#b5566d"/><circle cx="40" cy="49" r="3" fill="#3b3b46"/><circle cx="60" cy="49" r="3" fill="#3b3b46"/><circle cx="41" cy="48" r="1" fill="#fff"/><circle cx="61" cy="48" r="1" fill="#fff"/><circle cx="32" cy="59" r="4" fill="#ee7f9a"/><circle cx="68" cy="59" r="4" fill="#ee7f9a"/>`],
+fish:['#1f6fb5','#e3f0fb',`<g transform="translate(-4 2.5)"><path class="o" d="M68 52 L88 38 Q84 52 88 66 Z" fill="#e36f58"/><path class="o" d="M38 40 Q48 27 60 40 Z" fill="#e36f58"/><ellipse class="o" cx="46" cy="52" rx="26" ry="16" fill="#f4967f"/><ellipse cx="46" cy="58" rx="18" ry="6" fill="#f9c9ba"/><circle cx="52" cy="46" r="1.6" fill="#c94f3c"/><circle cx="59" cy="50" r="1.6" fill="#c94f3c"/><circle cx="46" cy="43" r="1.6" fill="#c94f3c"/><circle cx="63" cy="45" r="1.6" fill="#c94f3c"/><circle cx="35" cy="48" r="3" fill="#3b3b46"/><circle cx="36" cy="47" r="1" fill="#fff"/><circle cx="38" cy="56" r="3.5" fill="#f08a8a"/><path d="M27 55 Q31 59 36 57" fill="none" stroke="#3b3b46" stroke-width="1.8" stroke-linecap="round"/></g>`],
+veg:['#3b8a2e','#e8f4e0',`<g transform="translate(-2 -2)"><path class="o" d="M32 52 L32 44 L42 44 L42 52 Q37 56 32 52 Z" fill="#a8d18d"/><circle class="o" cx="30" cy="38" r="8" fill="#4caf50"/><circle class="o" cx="44" cy="38" r="8" fill="#4caf50"/><circle class="o" cx="37" cy="32" r="9" fill="#4caf50"/><circle cx="34" cy="38" r="1.8" fill="#3b3b46"/><circle cx="40" cy="38" r="1.8" fill="#3b3b46"/><circle class="o" cx="64" cy="40" r="11" fill="#e5484d"/><path class="o" d="M58 31 L61 34 L64 30 L67 34 L70 31 L66 36 L62 36 Z" fill="#4caf50"/><circle cx="60" cy="41" r="1.8" fill="#3b3b46"/><circle cx="68" cy="41" r="1.8" fill="#3b3b46"/><circle cx="57" cy="46" r="2" fill="#f4a6a6"/><circle cx="71" cy="46" r="2" fill="#f4a6a6"/><path d="M62 46 Q64 48 66 46" fill="none" stroke="#3b3b46" stroke-width="1.5" stroke-linecap="round"/><ellipse class="o" cx="36" cy="68" rx="9" ry="14" fill="#7a4fb0" transform="rotate(30 36 68)"/><ellipse class="o" cx="43" cy="56" rx="5" ry="3" fill="#4caf50" transform="rotate(30 43 56)"/><g transform="rotate(30 36 68)"><circle cx="32.5" cy="66" r="1.7" fill="#fff"/><circle cx="39.5" cy="66" r="1.7" fill="#fff"/><path d="M34 71 Q36 73 38 71" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round"/></g><g transform="rotate(-25 66 70)"><rect class="o" x="52" y="63" width="28" height="14" rx="7" fill="#7cc576"/><circle class="o" cx="59" cy="70" r="3.8" fill="#4caf50"/><circle class="o" cx="66" cy="70" r="3.8" fill="#4caf50"/><circle class="o" cx="73" cy="70" r="3.8" fill="#4caf50"/></g></g>`]
+};
+const RULES = [['shrimp',/shrimp|prawn/],['fish',/salmon|tuna|\bcod\b|tilapia|halibut|trout|fish/],['turkey',/turkey/],['chicken',/chicken|drumstick/],['pork',/pork|bacon|\bham\b|sausage|prosciutto|pancetta/],['beef',/beef|steak|brisket|chuck|sirloin|meatball/]];
+function iconKey(r){
+  if (r.types.some(t => /^vegetarian$/i.test(t))) return 'veg';
+  const c = {};
+  r.ingredient_names.forEach(s => RULES.forEach(([k, re]) => { if (re.test(s)) c[k] = (c[k] || 0) + 1; }));
+  let best = null;
+  RULES.forEach(([k]) => { if (c[k] && (!best || c[k] > c[best])) best = k; });
+  if (best) return best;
+  return r.types.some(t => /dessert|baking|drink|breakfast|snack|sauce/i.test(t)) ? 'plain' : 'veg';
+}
+function plate(r, u){
+  if (u) return `<div class="plate" style="background-image:url('${esc(u)}')"></div>`;
+  const p = PLATES[iconKey(r)];
+  return p ? `<div class="plate ic" style="--rim:${p[0]};--tint:${p[1]}"><svg viewBox="4 4 92 92" aria-hidden="true">${p[2]}</svg></div>` : '<div class="plate empty"></div>';
+}
+
 /* ---- list ---- */
 function render(){
   const terms = $('#q').value.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
@@ -217,7 +246,7 @@ function render(){
   $('#grid').innerHTML = list.length ? list.map(r => {
     const a = avg(r.id), u = urls[r.photo_path];
     return `<button class="rc" data-id="${r.id}">
-      <div class="plate${u ? '' : ' empty'}" ${u ? `style="background-image:url('${esc(u)}')"` : ''}></div>
+      ${plate(r, u)}
       <h3>${esc(r.title)}</h3>
       <div class="stars" title="${a ? a.v.toFixed(1) : 'Not rated yet'}">${a ? starText(a.v) : ''}</div>
       <div class="sub">${esc(r.types.join(', '))}</div></button>`;
