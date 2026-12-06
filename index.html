@@ -347,12 +347,18 @@ function parseRecipe(text){
   const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const isIng = /^ingredients:?$/i, isStep = /^(directions|steps|instructions|method|preparation):?$/i, isNote = /^notes?:?$/i;
   let title = '', mode = '';
-  const out = {ing:[], steps:[], notes:[]};
+  const out = {ing:[], steps:[], notes:[], source:''};
   for (const l of lines){
     if (isIng.test(l)) { mode = 'ing'; continue; }
     if (isStep.test(l)) { mode = 'steps'; continue; }
     if (isNote.test(l)) { mode = 'notes'; continue; }
     if ((mode === 'ing' || (mode === '' && title)) && /^\d+[.)]\s+/.test(l)) mode = 'steps';
+    const um = l.match(/https?:\/\/[^\s<>"')\]]+/i);
+    if (um) {
+      if (!out.source) out.source = um[0].replace(/[.,;]+$/, '');
+      const rest = l.replace(um[0], '').replace(/^[-•*●▪\s]*(source|from|recipe|original|via|link|url|credit|found at)?\s*[:\-]?\s*/i, '').trim();
+      if (!rest) continue;
+    }
     const c = l.replace(/^[-•*●▪]\s*/, '').replace(/^\d+[.)]\s+/, '');
     if (!mode) { if (!title) title = c; } else out[mode].push(c);
   }
@@ -361,6 +367,7 @@ function parseRecipe(text){
 async function docxLines(buf){
   const html = (await mammoth.convertToHtml({arrayBuffer: buf})).value;
   const d = new DOMParser().parseFromString(html, 'text/html'), out = [];
+  d.querySelectorAll('a[href]').forEach(a => { const h = a.getAttribute('href'); if (/^https?:/i.test(h) && !a.textContent.includes(h)) a.textContent += ' ' + h; });
   d.body.childNodes.forEach(n => {
     if (n.nodeType !== 1) return;
     if (n.tagName === 'OL') n.querySelectorAll('li').forEach(li => out.push('1. ' + li.textContent.trim()));
@@ -382,6 +389,7 @@ $('#imp').addEventListener('change', async () => {
     if (p.title) set('rtitle', p.title);
     set('ing', p.ing.join('\n')); set('steps', p.steps.join('\n'));
     if (p.notes.length) set('notes', p.notes.join('\n'));
+    if (p.source) set('src', p.source);
     $('#ferr').textContent = ''; toast('Filled in from the file. Check it, pick the types, then save.');
   } catch (err) { $('#ferr').textContent = 'Could not read that file: ' + err.message; }
 });
@@ -519,7 +527,7 @@ $('#bgo').onclick = async () => {
     try {
       const p = q.p;
       const row = {title: p.title, ingredients: p.ing.map(text => ({text})), ingredient_names: p.ing.map(s => s.toLowerCase()),
-        steps: p.steps, notes: [q.why.length ? 'Review: ' + q.why.join('; ') + '.' : '', p.notes.join('\n'), p.raw || ''].filter(Boolean).join('\n\n') || null, types: q.why.length ? [...new Set([...types, REVIEW])] : types};
+        steps: p.steps, source: p.source || null, notes: [q.why.length ? 'Review: ' + q.why.join('; ') + '.' : '', p.notes.join('\n'), p.raw || ''].filter(Boolean).join('\n\n') || null, types: q.why.length ? [...new Set([...types, REVIEW])] : types};
       if ($('#bkeep').checked){
         const ext = (q.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
         const path = 'orig-' + crypto.randomUUID() + '.' + ext;
