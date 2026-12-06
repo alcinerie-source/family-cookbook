@@ -512,7 +512,7 @@ $('#bfiles').addEventListener('change', async () => {
   const files = [...$('#bfiles').files]; bq = [];
   const fn = $('#bfiles').closest('.drop').querySelector('.fn');
   fn.textContent = files.length ? files.length + ' file' + (files.length > 1 ? 's' : '') + ' chosen' : $('#bfiles').closest('.drop').dataset.msg;
-  const have = new Set(recipes.map(r => r.title.trim().toLowerCase()));
+  const have = new Set(recipes.map(r => r.title.trim().toLowerCase())), inBatch = new Map();
   for (const file of files){
     const q = {file, ok: false, status: ''};
     try {
@@ -528,15 +528,17 @@ $('#bfiles').addEventListener('change', async () => {
       if (p.ing.some(l => l.length > 140)) q.why.push('a very long ingredient line, so steps may be mixed in');
       if (p.steps.length === 1 && p.steps[0].length > 600) q.why.push('the steps are one long paragraph');
       if (!p.ing.length && !p.steps.length) p.raw = text;
+      if (/^\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}$/.test(p.title.trim())) q.why.push('the title looks like a date, so check the first line of the file');
       q.p = p;
       const key = p.title.trim().toLowerCase();
-      if (have.has(key)) q.dup = true, q.status = 'a recipe with this title already exists, will skip';
-      else { q.ok = true; q.status = q.why.length ? 'will import tagged Needs review (' + q.why.join('; ') + ')' : `${p.ing.length} ingredients, ${p.steps.length} steps`; have.add(key); }
+      if (have.has(key)) q.dup = true, q.status = 'already in the cookbook, will skip';
+      else if (inBatch.has(key)) q.dup = true, q.status = 'same title as the file "' + inBatch.get(key) + '", will skip';
+      else { q.ok = true; q.status = q.why.length ? 'will import tagged Needs review (' + q.why.join('; ') + ')' : `${p.ing.length} ingredients, ${p.steps.length} steps`; inBatch.set(key, file.name); }
     } catch (err) { q.status = 'skipped, ' + err.message; }
     bq.push(q);
   }
   const nrev = bq.filter(q => q.ok && q.why.length).length, ndup = bq.filter(q => q.dup).length, nbad = bq.filter(q => !q.ok && !q.dup).length;
-  $('#blist').innerHTML = `<div class="sub" style="margin-bottom:8px">Read ${bq.length} file${bq.length === 1 ? '' : 's'}: ${bq.filter(q => q.ok).length} will import (${nrev} tagged Needs review), ${ndup} already in the cookbook, ${nbad} could not be read.</div>` + bq.map(q => `<div class="sub">${q.ok ? (q.why.length ? '!' : '✓') : '✗'} ${esc(q.p?.title || q.file.name)}: ${esc(q.status)}</div>`).join('');
+  $('#blist').innerHTML = `<div class="sub" style="margin-bottom:8px">Read ${bq.length} file${bq.length === 1 ? '' : 's'}: ${bq.filter(q => q.ok).length} will import (${nrev} tagged Needs review), ${ndup} skipped as duplicates, ${nbad} could not be read.</div>` + bq.map(q => `<div class="sub">${q.ok ? (q.why.length ? '!' : '✓') : '✗'} ${esc(q.p?.title || q.file.name)}: ${esc(q.status)}</div>`).join('');
   const n = bq.filter(q => q.ok).length;
   $('#bgo').disabled = !n; $('#bgo').textContent = n ? `Import ${n} recipe${n > 1 ? 's' : ''}` : 'Import';
 });
@@ -565,7 +567,7 @@ $('#bgo').onclick = async () => {
   toast(`${done} recipe${done === 1 ? '' : 's'} imported`);
   const skipped = bq.filter(q => q.dup).length, bad = bq.filter(q => !q.ok && !q.dup).length;
   bq = []; btn.textContent = 'Import';
-  $('#blist').innerHTML = `<div class="sub">Imported ${done}. Skipped ${skipped} already in the cookbook. ${bad} file${bad === 1 ? '' : 's'} could not be read. ${failed.length} failed to save.</div>`;
+  $('#blist').innerHTML = `<div class="sub">Imported ${done}. Skipped ${skipped} duplicate${skipped === 1 ? '' : 's'}. ${bad} file${bad === 1 ? '' : 's'} could not be read. ${failed.length} failed to save.</div>`;
   if (failed.length) $('#berr').textContent = 'Some did not import: ' + failed.join('; ');
 
 };
