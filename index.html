@@ -154,6 +154,8 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   </div>
   <label for="ing">Ingredients (one per line)</label><textarea id="ing" name="ing" required></textarea>
   <label for="steps">Directions (numbered automatically; press Enter for the next step)</label><textarea id="steps" name="steps"></textarea>
+  <div style="margin-top:8px"><button type="button" id="chkbtn">Check this recipe</button></div>
+  <div id="chk" aria-live="polite"></div>
   <label for="notes">Notes</label><textarea id="notes" name="notes" style="min-height:70px"></textarea>
   <label for="src">Where it came from</label><input id="src" name="src" placeholder="Grandma, a link, a cookbook">
   <label for="photo">Photo of the finished dish</label>
@@ -394,6 +396,7 @@ function openForm(r){
     set('notes', r.notes); set('src', r.source); 
   }
   f.elements.steps.value = r && r.steps.length ? numberSteps(r.steps) : '1. ';
+  $('#chk').innerHTML = '';
   $('#edit').showModal();
 }
 document.querySelectorAll('.drop').forEach(d => {
@@ -472,6 +475,40 @@ $('#steps').addEventListener('beforeinput', e => {
   ta.setSelectionRange(c, c);
 });
 $('#steps').addEventListener('blur', () => renumber($('#steps')));
+/* ---- Check this recipe: compares ingredient words with the directions (a second pair of eyes, not a guarantee) ---- */
+const stem = w => /ies$/.test(w) ? w.slice(0, -3) + 'y' : /oes$/.test(w) ? w.slice(0, -2) : /s$/.test(w) && !/ss$/.test(w) ? w.slice(0, -1) : w;
+const STOP = new Set(('cup tbsp tsp teaspoon tablespoon oz ounce pound lb can package pkg stick pinch dash large small medium whole fresh dried chopped minced diced sliced shredded grated crushed cut up into piece finely fine thinly as you of and or to taste plus more for the an with in optional ground boneless skinless raw cooked softened melted packed heaping level about each divided drained rinsed peeled seeded turn jar bottle bunch handful few some your favorite extra virgin old fashioned lean low sodium unsalted salted warm cold hot room temperature black white kosher sea red green yellow brown jar packet envelope container dozen slice sprig head stalk half quarter').split(' '));
+const FOODS = new Set(('beef chicken pork turkey bacon ham sausage shrimp fish salmon tuna lamb steak egg milk cream butter cheese parmesan cheddar mozzarella yogurt flour sugar salt pepper oil olive vinegar soy sauce tomato onion garlic carrot celery potato broccoli spinach lettuce cabbage corn bean pea rice pasta noodle oat bread breadcrumb lemon lime orange apple banana honey mustard mayonnaise ketchup salsa broth stock wine thyme oregano basil parsley cilantro rosemary sage cumin paprika cinnamon nutmeg clove cayenne chili vanilla cocoa chocolate pecan walnut almond peanut mushroom zucchini squash pumpkin avocado cucumber jalapeno ginger coconut tofu lentil quinoa tortilla flax').split(' ').map(stem));
+const BASIC = new Set(['salt', 'pepper', 'water']);
+const VEG = 'onion carrot celery pepper potato broccoli spinach cabbage zucchini squash mushroom tomato corn pea bean cucumber lettuce garlic'.split(' ');
+const SPICE = 'thyme oregano basil parsley cumin paprika cinnamon nutmeg clove cayenne chili rosemary sage pepper salt garlic onion'.split(' ');
+const GROUPS = {meat: 'beef chicken pork turkey sausage bacon ham lamb steak'.split(' '), vegetable: VEG, veggie: VEG, spice: SPICE, seasoning: SPICE, herb: SPICE};
+const sigWords = line => (line.toLowerCase().replace(/\([^)]*\)/g, ' ').match(/[a-z]+/g) || []).filter(w => w.length > 2 && !STOP.has(w) && !STOP.has(stem(w))).map(stem);
+function checkRecipe(ing, steps){
+  const text = steps.join(' ').toLowerCase();
+  const raw = text.match(/[a-z]+/g) || [], dir = new Set(raw.map(stem));
+  const everything = /\b(everything|all (of )?the ingredients|all ingredients|remaining ingredients|the rest)\b/.test(text);
+  const cover = new Set(dir);
+  Object.keys(GROUPS).forEach(k => { if (dir.has(k)) GROUPS[k].forEach(w => cover.add(w)); });
+  const sig = ing.map(l => ({l, w: sigWords(l)}));
+  const unused = everything ? [] : sig.filter(x => x.w.length && !x.w.every(w => BASIC.has(w)) && !x.w.some(w => cover.has(w))).map(x => x.l);
+  const have = new Set(sig.flatMap(x => x.w));
+  const seen = new Set(), missing = [];
+  raw.forEach(w => { const st = stem(w); if (FOODS.has(st) && !have.has(st) && st !== 'water' && !seen.has(st)) { seen.add(st); missing.push(w); } });
+  return {everything, unused, missing};
+}
+$('#chkbtn').onclick = () => {
+  const ing = $('#ing').value.split('\n').map(x => x.trim()).filter(Boolean), steps = stepLines($('#steps').value);
+  const box = $('#chk');
+  if (!ing.length || !steps.length) { box.innerHTML = '<p class="sub">Add ingredients and directions first, then check.</p>'; return; }
+  const r = checkRecipe(ing, steps), li = a => '<ul>' + a.map(x => `<li>${esc(x)}</li>`).join('') + '</ul>';
+  let h = '';
+  if (r.unused.length) h += `<p><strong>Listed in the ingredients but not mentioned in the directions:</strong></p>${li(r.unused)}`;
+  if (r.missing.length) h += `<p><strong>Mentioned in the directions but not listed in the ingredients:</strong></p>${li(r.missing)}`;
+  if (r.everything) h += '<p class="sub">The directions say "everything" or "all the ingredients," so ingredients were not checked one by one.</p>';
+  if (!r.unused.length && !r.missing.length) h = '<p>Nothing stands out. Every ingredient is covered by the directions, and no food in the directions is missing from the ingredients.</p>' + h;
+  box.innerHTML = `<div style="border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin-top:10px">${h}<p class="sub">This compares words, so it can miss things or raise false alarms. Treat it as a second pair of eyes.</p></div>`;
+};
 $('#add').onclick = () => openForm(null);
 $('#addsec').onclick = () => {
   const inp = $('#newsec');
