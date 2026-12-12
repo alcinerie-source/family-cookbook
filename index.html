@@ -188,6 +188,9 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <div class="drop" data-msg="Drag a backup file (.json) here, or choose it"><span class="fn">Drag a backup file (.json) here, or choose it</span><input id="rfile" type="file" accept=".json,application/json"></div>
   <div id="rinfo" class="sub" style="margin:12px 0"></div>
   <div class="err" id="rerr"></div>
+  <h3>Tidy titles</h3>
+  <p class="sub" id="capsinfo"></p>
+  <button id="capsfix">Fix all-caps titles</button>
   <details style="margin-top:18px"><summary class="sub" style="cursor:pointer">Test tools</summary>
     <p class="sub" style="margin-top:8px">For testing the cookbook. This deletes every recipe, rating, dish photo, and original file for everyone, and it cannot be undone. Download the readable cookbook first if you want a copy.</p>
     <label for="wipe">Type DELETE ALL to turn on the button</label>
@@ -204,6 +207,23 @@ const SB_URL = 'https://iqdblzmxjxxnrchgcizu.supabase.co';
 const SB_KEY = 'sb_publishable_Opmc6cf_KOdc_IY3qGCCBw_J1nc0o9l';
 const TYPES = ['Meal','Crockpot','Soup','Breakfast','Side','Appetizer','Dessert','Baking','Drink','Vegetarian'];
 const REVIEW = 'Needs review', UNS = 'Unsorted', SHOW_ICONS = false;
+/* A title written entirely in capitals is changed to normal title case; every other title is left exactly as written. */
+const SMALL = new Set(['a','an','and','the','of','in','on','with','for','to','or','at','by','from','as','but','nor']);
+const KEEP = new Set(['BBQ','BLT','PB&J','NY','USA','TV']);
+function fixCaps(t){
+  if (!t || /[a-z]/.test(t) || !/[A-Z]/.test(t)) return t;
+  let cap = true;
+  return t.split(/(\s+)/).map(w => {
+    if (!w.trim()) return w;
+    if (/^[-–—:]+$/.test(w)) { cap = true; return w; }
+    const bare = w.replace(/[^A-Za-z&]/g, '');
+    if (KEEP.has(bare)) { cap = /:$/.test(w); return w; }
+    const lower = w.toLowerCase();
+    if (!cap && SMALL.has(bare.toLowerCase())) return lower;
+    cap = /:$/.test(w);
+    return lower.replace(/(^|[-/("“])([a-z])/g, (m, p, c) => p + c.toUpperCase());
+  }).join('');
+}
 const isUns = r => !r.types.some(t => t !== REVIEW);
 const allTypes = () => [...new Set([...TYPES, ...recipes.flatMap(r => r.types)])].filter(t => t !== REVIEW).sort((a, b) => a.localeCompare(b));
 /* Sign-in lasts only until the browser tab or window closes, unless "Keep me signed in" is checked. */
@@ -427,7 +447,7 @@ $('#imp').addEventListener('change', async () => {
     const p = parseRecipe(text);
     if (!p.ing.length && !p.steps.length) throw new Error('No "Ingredients" or "Directions" headings were found.');
     const f = $('#form'), set = (n, v) => f.elements[n].value = v;
-    if (p.title) set('rtitle', p.title);
+    if (p.title) set('rtitle', fixCaps(p.title));
     set('ing', p.ing.join('\n')); set('steps', p.steps.length ? numberSteps(p.steps) : '1. ');
     if (p.notes.length) set('notes', p.notes.join('\n'));
     if (p.source) set('src', p.source);
@@ -499,7 +519,7 @@ $('#form').onsubmit = async e => {
   const types = [...f.querySelectorAll('[name=t]:checked')].map(x => x.value)
     .concat(g('other').split(',').map(s => s.trim()).filter(Boolean));
   const row = {
-    title: g('rtitle').trim(), servings: g('serv').trim() || null,
+    title: fixCaps(g('rtitle').trim()), servings: g('serv').trim() || null,
     prep_minutes: num(g('prep')), cook_minutes: num(g('cook')),
     ingredients: ing.map(text => ({text})), ingredient_names: ing.map(s => s.toLowerCase()),
     steps: stp, notes: g('notes').trim() || null, source: g('src').trim() || null,
@@ -565,8 +585,8 @@ $('#bfiles').addEventListener('change', async () => {
       else if (/\.(txt|md)$/i.test(file.name)) text = await file.text();
       else throw new Error('not a Word or text file');
       const p = parseRecipe(text);
-      q.why = [];
-      if (!p.title) { p.title = file.name.replace(/\.[^.]+$/, ''); q.why.push('no title found, used the file name'); }
+      q.why = []; p.title = fixCaps(p.title);
+      if (!p.title) { p.title = fixCaps(file.name.replace(/\.[^.]+$/, '')); q.why.push('no title found, used the file name'); }
       if (!p.ing.length) q.why.push('no ingredients found');
       if (!p.steps.length) q.why.push('no steps found');
       if (p.ing.some(l => l.length > 140)) q.why.push('a very long ingredient line, so steps may be mixed in');
@@ -628,6 +648,9 @@ $('#bkbtn').onclick = () => {
   $('#rgo').disabled = true; $('#rgo').textContent = 'Restore';
   const d = $('#rfile').closest('.drop'); d.querySelector('.fn').textContent = d.dataset.msg;
   $('#wipe').value = ''; $('#wipego').disabled = true; $('#wipeerr').textContent = ''; $('#bk details').open = false;
+  const nc = recipes.filter(r => fixCaps(r.title) !== r.title).length;
+  $('#capsinfo').textContent = nc ? `${nc} recipe title${nc === 1 ? ' is' : 's are'} in all capitals.` : 'No titles are in all capitals.';
+  $('#capsfix').disabled = !nc;
   $('#bk').showModal();
 };
 $('#bkclose').onclick = () => $('#bk').close();
@@ -684,7 +707,7 @@ $('#rfile').addEventListener('change', async () => {
       if (have.has(k) || seen.has(k)) { dup++; continue; }
       seen.add(k);
       const ing = Array.isArray(r.ingredients) ? r.ingredients.map(i => ({text: String(i && i.text !== undefined ? i.text : i)})) : [];
-      add.push({title: String(r.title), servings: r.servings ?? null, prep_minutes: r.prep_minutes ?? null, cook_minutes: r.cook_minutes ?? null,
+      add.push({title: fixCaps(String(r.title)), servings: r.servings ?? null, prep_minutes: r.prep_minutes ?? null, cook_minutes: r.cook_minutes ?? null,
         ingredients: ing, ingredient_names: ing.map(i => i.text.toLowerCase()), steps: Array.isArray(r.steps) ? r.steps.map(String) : [],
         notes: r.notes ?? null, source: r.source ?? null, types: Array.isArray(r.types) ? r.types.map(String) : []});
     }
@@ -708,6 +731,23 @@ $('#rgo').onclick = async () => {
   } catch (err) { $('#rerr').textContent = `Restored ${done}, then stopped: ${err.message}`; }
   rdata = null; btn.textContent = 'Restore';
   await load();
+};
+
+$('#capsfix').onclick = async () => {
+  const bad = recipes.filter(r => fixCaps(r.title) !== r.title), btn = $('#capsfix');
+  if (!bad.length) return;
+  btn.disabled = true;
+  for (let i = 0; i < bad.length; i++){
+    btn.textContent = `Fixing ${i + 1} of ${bad.length}...`;
+    const {error} = await db.from('recipes').update({title: fixCaps(bad[i].title)}).eq('id', bad[i].id);
+    if (error) { toast('Stopped: ' + error.message); break; }
+  }
+  btn.textContent = 'Fix all-caps titles';
+  await load();
+  const nc = recipes.filter(r => fixCaps(r.title) !== r.title).length;
+  $('#capsinfo').textContent = nc ? `${nc} recipe title${nc === 1 ? ' is' : 's are'} in all capitals.` : 'No titles are in all capitals.';
+  $('#capsfix').disabled = !nc;
+  toast('Titles tidied', 4000);
 };
 
 /* ---- test tools: delete everything ---- */
