@@ -213,20 +213,21 @@ const SB_URL = 'https://iqdblzmxjxxnrchgcizu.supabase.co';
 const SB_KEY = 'sb_publishable_Opmc6cf_KOdc_IY3qGCCBw_J1nc0o9l';
 const TYPES = ['Meal','Crockpot','Soup','Breakfast','Side','Appetizer','Dessert','Baking','Drink','Vegetarian'];
 const REVIEW = 'Needs review', UNS = 'Unsorted', SHOW_ICONS = false;
-/* A title written entirely in capitals is changed to normal title case; every other title is left exactly as written. */
+/* Any word written entirely in capitals is changed to normal capitalization (acronyms like BBQ are kept); every other word stays exactly as written. */
 const SMALL = new Set(['a','an','and','the','of','in','on','with','for','to','or','at','by','from','as','but','nor']);
 const KEEP = new Set(['BBQ','BLT','PB&J','NY','USA','TV']);
 function fixCaps(t){
-  if (!t || /[a-z]/.test(t) || !/[A-Z]/.test(t)) return t;
+  if (!t) return t;
   let cap = true;
   return t.split(/(\s+)/).map(w => {
     if (!w.trim()) return w;
     if (/^[-–—:]+$/.test(w)) { cap = true; return w; }
     const bare = w.replace(/[^A-Za-z&]/g, '');
-    if (KEEP.has(bare)) { cap = /:$/.test(w); return w; }
+    const shouting = bare.length > 1 && /[A-Z]/.test(bare) && !/[a-z]/.test(bare);
+    const wasCap = cap; cap = /:$/.test(w);
+    if (!shouting || KEEP.has(bare)) return w;
     const lower = w.toLowerCase();
-    if (!cap && SMALL.has(bare.toLowerCase())) return lower;
-    cap = /:$/.test(w);
+    if (!wasCap && SMALL.has(bare.toLowerCase())) return lower;
     return lower.replace(/(^|[-/("“])([a-z])/g, (m, p, c) => p + c.toUpperCase());
   }).join('');
 }
