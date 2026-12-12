@@ -183,6 +183,10 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <h3>Readable cookbook</h3>
   <p class="sub">One file that opens in any browser and prints cleanly, with every recipe and dish photo. This is your safety copy if the cookbook ever goes away.</p>
   <button class="pri" id="rd">Download cookbook</button>
+  <h3>Printer-friendly cookbook</h3>
+  <p class="sub">Black and white, sized for paper, with an index by section. Open the file and use Print, or Save as PDF.</p>
+  <label class="keep"><input type="checkbox" id="pdphotos"> Include dish photos (uses more ink)</label>
+  <button id="pd">Download printer-friendly cookbook</button>
   <h3>Backup file</h3>
   <p class="sub">The recipes as data, for restoring into this or a new cookbook. Dish photos and original files are not included.</p>
   <button id="exp">Download backup file</button>
@@ -677,6 +681,51 @@ $('#bgo').onclick = async () => {
   $('#blist').innerHTML = `<div class="sub">Imported ${done}. Skipped ${skipped} duplicate${skipped === 1 ? '' : 's'}. ${bad} file${bad === 1 ? '' : 's'} could not be read. ${failed.length} failed to save.</div>`;
   if (failed.length) $('#berr').textContent = 'Some did not import: ' + failed.join('; ');
 
+};
+
+/* ---- printer-friendly cookbook ---- */
+$('#pd').onclick = async () => {
+  const btn = $('#pd'), label = btn.textContent; btn.disabled = true;
+  try {
+    const imgs = {};
+    if ($('#pdphotos').checked){
+      const list = recipes.filter(r => r.photo_path);
+      for (let i = 0; i < list.length; i++){
+        btn.textContent = `Preparing photos ${i + 1} of ${list.length}...`;
+        try {
+          const {data} = await db.storage.from('recipe-photos').download(list[i].photo_path);
+          if (data) imgs[list[i].id] = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(data); });
+        } catch (e) { /* skip a photo that cannot be read */ }
+      }
+    }
+    const typesOf = r => r.types.filter(t => t !== REVIEW);
+    const sorted = [...recipes].sort((a, b) => a.title.localeCompare(b.title));
+    const g = new Map();
+    sorted.forEach(r => (typesOf(r).length ? typesOf(r) : [UNS]).forEach(t => { if (!g.has(t)) g.set(t, []); g.get(t).push(r.title); }));
+    const keys = [...g.keys()].sort((x, y) => x === UNS ? 1 : y === UNS ? -1 : x.localeCompare(y));
+    const idx = keys.map(k => `<div class="g"><h3>${esc(k)}</h3><ul>${g.get(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('');
+    const body = sorted.map(r => {
+      const a = avg(r.id);
+      const meta = [r.servings ? `Serves ${esc(r.servings)}` : '', r.prep_minutes ? `Prep ${r.prep_minutes} min` : '', r.cook_minutes ? `Cook ${r.cook_minutes} min` : ''].filter(Boolean).join(', ');
+      return `<section class="r"><h2>${esc(r.title)}</h2>`
+        + (imgs[r.id] ? `<img src="${imgs[r.id]}" alt="">` : '')
+        + (typesOf(r).length ? `<p class="m">${esc(typesOf(r).join(', '))}</p>` : '')
+        + (meta ? `<p class="m">${meta}</p>` : '')
+        + (a ? `<p class="m">Family rating: ${a.v.toFixed(1)} of 5</p>` : '')
+        + `<h3>Ingredients</h3><ul>${(r.ingredients || []).map(i => `<li>${esc(i.text)}</li>`).join('')}</ul>`
+        + `<h3>Directions</h3><ol>${(r.steps || []).map(x => `<li>${esc(x)}</li>`).join('')}</ol>`
+        + (r.notes ? `<h3>Notes</h3><p>${esc(r.notes).replace(/\n/g, '<br>')}</p>` : '')
+        + (r.source ? `<p class="m">From: ${esc(r.source)}</p>` : '') + `</section>`;
+    }).join('');
+    const css = `@page{margin:.75in .7in;@bottom-center{content:counter(page);font:10pt Georgia,serif}}body{font:11.5pt/1.45 Georgia,'Times New Roman',serif;color:#000;background:#fff;max-width:7in;margin:0 auto;padding:16px}h1{font-size:30pt;margin:0 0 4pt}h2{font-size:18pt;margin:0 0 2pt}h3{font-size:12pt;margin:10pt 0 3pt}.m{color:#333;font-size:10pt;margin:1pt 0}.cover{page-break-after:always}.idx{columns:2;font-size:10pt}.g{break-inside:avoid;margin-bottom:8pt}.g h3{margin:0 0 2pt}.g ul{margin:0;padding-left:14pt}.r{padding:14pt 0;border-top:.75pt solid #888;break-inside:avoid;page-break-inside:avoid}img{max-width:2.2in;max-height:1.8in;float:right;margin:0 0 6pt 10pt}ul,ol{margin:2pt 0 0;padding-left:18pt}li{margin:1.5pt 0}button{font:inherit;padding:8px 14px;margin-bottom:14px}@media print{.noprint{display:none}body{padding:0}}`;
+    const doc = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Family Cookbook</title><style>${css}</style></head><body><button class="noprint" onclick="window.print()">Print or save as PDF</button><div class="cover"><h1>Family Cookbook</h1><p class="m">${recipes.length} recipes, saved ${new Date().toLocaleDateString()}</p><h2 style="margin-top:18pt">Recipes by section</h2><div class="idx">${idx}</div></div>${body}</body></html>`;
+    const a2 = document.createElement('a');
+    a2.href = URL.createObjectURL(new Blob([doc], {type: 'text/html'}));
+    a2.download = 'family-cookbook-printable-' + new Date().toISOString().slice(0, 10) + '.html';
+    a2.click();
+    toast('Printer-friendly cookbook downloaded');
+  } catch (err) { toast('Could not make the printable cookbook: ' + err.message); }
+  btn.textContent = label; btn.disabled = false;
 };
 
 /* ---- backup dialog, readable cookbook, restore ---- */
