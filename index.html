@@ -225,7 +225,7 @@ $('#login').onsubmit = async e => {
   e.preventDefault();
   if ($('#keep').checked) localStorage.setItem('cb_keep', '1'); else localStorage.removeItem('cb_keep');
   const {error} = await db.auth.signInWithPassword({email:$('#em').value.trim(), password:$('#pw').value});
-  $('#lerr').textContent = error ? 'Could not sign in. Check your email and password.' : '';
+  $('#lerr').textContent = !error ? '' : /invalid login credentials/i.test(error.message) ? 'That email and password were not accepted. Check them and try again.' : 'Could not reach the cookbook (' + error.message + '). It may be paused or offline.';
 };
 $('#out').onclick = () => { localStorage.removeItem('cb_keep'); db.auth.signOut(); };
 db.auth.onAuthStateChange((ev, s) => {
