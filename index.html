@@ -241,7 +241,7 @@ function fixCaps(t){
   }).join('');
 }
 const isUns = r => !r.types.some(t => t !== REVIEW);
-const allTypes = () => [...new Set([...TYPES, ...recipes.flatMap(r => r.types)])].filter(t => t !== REVIEW).sort((a, b) => a.localeCompare(b));
+const allTypes = () => [...new Set(recipes.flatMap(r => r.types))].filter(t => t !== REVIEW).sort((a, b) => a.localeCompare(b));
 /* Sign-in lasts only until the browser tab or window closes, unless "Keep me signed in" is checked. */
 const keepOn = () => localStorage.getItem('cb_keep') === '1';
 const store = {
