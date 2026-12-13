@@ -213,6 +213,15 @@ const SB_URL = 'https://iqdblzmxjxxnrchgcizu.supabase.co';
 const SB_KEY = 'sb_publishable_Opmc6cf_KOdc_IY3qGCCBw_J1nc0o9l';
 const TYPES = ['Meal','Crockpot','Soup','Breakfast','Side','Appetizer','Dessert','Baking','Drink','Vegetarian'];
 const REVIEW = 'Needs review', UNS = 'Unsorted', SHOW_ICONS = false;
+const norm = t => String(t).trim().replace(/\s+/g, ' ').toLowerCase();
+async function titleTaken(title, exceptId){
+  const k = norm(title);
+  const local = recipes.find(r => r.id !== exceptId && norm(r.title) === k);
+  if (local) return local.title;
+  const {data} = await db.from('recipes').select('id,title').ilike('title', title.trim().replace(/[\\%_]/g, '\\$&'));
+  const hit = (data || []).find(r => r.id !== exceptId && norm(r.title) === k);
+  return hit ? hit.title : '';
+}
 /* Any word written entirely in capitals is changed to normal capitalization (acronyms like BBQ are kept); every other word stays exactly as written. */
 const SMALL = new Set(['a','an','and','the','of','in','on','with','for','to','or','at','by','from','as','but','nor']);
 const KEEP = new Set(['BBQ','BLT','PB&J','NY','USA','TV']);
@@ -412,23 +421,37 @@ document.querySelectorAll('.drop').forEach(d => {
   inp.addEventListener('change', () => { fn.textContent = inp.files[0] ? inp.files[0].name : d.dataset.msg; });
 });
 /* Import a Word (.docx) or text recipe: find the title, Ingredients and Directions, and fill in the form */
+const URL_RE = /https?:\/\/[^\s<>"')\]]+/i;
+const SRC_LABEL = /^(?:sources?|recipe source|original recipe|credits?|via|found at|from)(?::\s*|\s+[-–]\s+)(.+)$|^(?:adapted from|recipe from|from the kitchen of|courtesy of)\s*:?\s+(.+)$/i;
+/* If a line only credits a source, return it as src with nothing kept; if it ends with a link, take the link off; otherwise leave it alone. */
+function splitSource(c){
+  const sm = c.match(SRC_LABEL);
+  if (sm) return {src: (sm[1] || sm[2]).trim().replace(/[.,;]+$/, ''), keep: ''};
+  const um = c.match(URL_RE);
+  if (!um) return {src: '', keep: c};
+  const url = um[0].replace(/[.,;]+$/, '');
+  const tail = c.replace(/[\s(\[]*(?:(?:recipe |adapted )?from|source|via|found at|see|visit)?\s*:?\s*https?:\/\/[^\s<>"')\]]+[)\]]?[.,;]*\s*$/i, '').trim();
+  if (!tail || /^\W*(?:source|from|recipe|original|via|link|url|credit|found at|visit|see)?\W*$/i.test(tail)) return {src: url, keep: ''};
+  return {src: url, keep: tail !== c.trim() ? tail : c};
+}
 function parseRecipe(text){
   const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const isIng = /^ingredients:?$/i, isStep = /^(directions|steps|instructions|method|preparation):?$/i, isNote = /^notes?:?$/i;
   let title = '', mode = '';
   const out = {ing:[], steps:[], notes:[], source:''};
+  const addSource = v => { if (!out.source) out.source = v; else if (out.source !== v) out.notes.push('Also from: ' + v); };
   for (const l of lines){
     if (isIng.test(l)) { mode = 'ing'; continue; }
     if (isStep.test(l)) { mode = 'steps'; continue; }
     if (isNote.test(l)) { mode = 'notes'; continue; }
     if ((mode === 'ing' || (mode === '' && title)) && /^\d+[.)]\s+/.test(l)) mode = 'steps';
-    const um = l.match(/https?:\/\/[^\s<>"')\]]+/i);
-    if (um) {
-      if (!out.source) out.source = um[0].replace(/[.,;]+$/, '');
-      const rest = l.replace(um[0], '').replace(/^[-•*●▪\s]*(source|from|recipe|original|via|link|url|credit|found at)?\s*[:\-]?\s*/i, '').trim();
-      if (!rest) continue;
+    let c = l.replace(/^[-•*●▪]\s*/, '').replace(/^\d+[.)]\s+/, '');
+    if (mode || title) {
+      const r = splitSource(c);
+      if (r.src) addSource(r.src);
+      if (!r.keep) continue;
+      c = r.keep;
     }
-    const c = l.replace(/^[-•*●▪]\s*/, '').replace(/^\d+[.)]\s+/, '');
     if (!mode) { if (!title) title = c; } else out[mode].push(c);
   }
   return {title, ...out};
@@ -556,19 +579,26 @@ $('#form').onsubmit = async e => {
   const f = e.target, g = n => f.elements[n].value, btn = $('#save');
   const lines = v => v.split('\n').map(s => s.trim()).filter(Boolean);
   const num = v => v === '' ? null : parseInt(v, 10);
-  const ing = lines(g('ing')), stp = stepLines(g('steps'));
+  const ing = lines(g('ing')), stp = [];
+  let found = '';
+  stepLines(g('steps')).forEach(x => { const r = splitSource(x); if (r.src && !found) found = r.src; if (r.keep) stp.push(r.keep); });
   if (!stp.length) { $('#ferr').textContent = 'Add at least one step.'; return; }
+  const title = fixCaps(g('rtitle').trim());
+  let src = g('src').trim(), note = g('notes').trim();
+  if (found) { if (!src) src = found; else if (src !== found) note = (note ? note + '\n' : '') + 'Also from: ' + found; }
   const types = [...f.querySelectorAll('[name=t]:checked')].map(x => x.value)
     .concat(g('other').split(',').map(s => s.trim()).filter(Boolean));
   const row = {
-    title: fixCaps(g('rtitle').trim()), servings: g('serv').trim() || null,
+    title, servings: g('serv').trim() || null,
     prep_minutes: num(g('prep')), cook_minutes: num(g('cook')),
     ingredients: ing.map(text => ({text})), ingredient_names: ing.map(s => s.toLowerCase()),
-    steps: stp, notes: g('notes').trim() || null, source: g('src').trim() || null,
+    steps: stp, notes: note || null, source: src || null,
     types: [...new Set(f.elements.review.checked ? [...types, REVIEW] : types)], updated_at: new Date().toISOString()
   };
   btn.disabled = true; $('#ferr').textContent = '';
   try {
+    const taken = await titleTaken(title, editing && editing.id);
+    if (taken) throw new Error(`A recipe called "${taken}" already exists. Change the title to save.`);
     let oldPhoto = null, oldOrig = null;
     const file = f.elements.photo.files[0];
     if (file){
@@ -596,7 +626,7 @@ $('#form').onsubmit = async e => {
     if (gone.length) await db.storage.from('recipe-photos').remove(gone);
     $('#edit').close(); toast('Recipe saved'); load();
   } catch (err) {
-    $('#ferr').textContent = 'Could not save: ' + err.message;
+    $('#ferr').textContent = /recipes_title_unique|duplicate key/i.test(err.message) ? 'A recipe with that title already exists. Change the title to save.' : 'Could not save: ' + err.message;
   }
   btn.disabled = false;
 };
@@ -614,7 +644,7 @@ $('#bfiles').addEventListener('change', async () => {
   const files = [...$('#bfiles').files]; bq = [];
   const fn = $('#bfiles').closest('.drop').querySelector('.fn');
   fn.textContent = files.length ? files.length + ' file' + (files.length > 1 ? 's' : '') + ' chosen' : $('#bfiles').closest('.drop').dataset.msg;
-  const have = new Set(recipes.map(r => r.title.trim().toLowerCase())), inBatch = new Map();
+  const have = new Set(recipes.map(r => norm(r.title))), inBatch = new Map();
   let ri = 0;
   $('#bgo').disabled = true; $('#bgo').textContent = 'Reading files...';
   for (const file of files){
@@ -636,7 +666,7 @@ $('#bfiles').addEventListener('change', async () => {
       if (!p.ing.length && !p.steps.length) p.raw = text;
       if (/^\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}$/.test(p.title.trim())) q.why.push('the title looks like a date, so check the first line of the file');
       q.p = p;
-      const key = p.title.trim().toLowerCase();
+      const key = norm(p.title);
       if (have.has(key)) q.dup = true, q.status = 'already in the cookbook, will skip';
       else if (inBatch.has(key)) q.dup = true, q.status = 'same title as the file "' + inBatch.get(key) + '", will skip';
       else { q.ok = true; q.status = q.why.length ? 'will import tagged Needs review (' + q.why.join('; ') + ')' : `${p.ing.length} ingredients, ${p.steps.length} steps`; inBatch.set(key, file.name); }
@@ -786,11 +816,11 @@ $('#rfile').addEventListener('change', async () => {
   try {
     const j = JSON.parse(await f.text());
     if (!j || !Array.isArray(j.recipes)) throw new Error('this does not look like a cookbook backup file');
-    const have = new Set(recipes.map(r => r.title.trim().toLowerCase())), seen = new Set(), add = [];
+    const have = new Set(recipes.map(r => norm(r.title))), seen = new Set(), add = [];
     let dup = 0, bad = 0;
     for (const r of j.recipes){
       if (!r || !r.title) { bad++; continue; }
-      const k = String(r.title).trim().toLowerCase();
+      const k = norm(r.title);
       if (have.has(k) || seen.has(k)) { dup++; continue; }
       seen.add(k);
       const ing = Array.isArray(r.ingredients) ? r.ingredients.map(i => ({text: String(i && i.text !== undefined ? i.text : i)})) : [];
