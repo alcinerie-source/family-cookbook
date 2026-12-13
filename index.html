@@ -438,13 +438,22 @@ function parseRecipe(text){
   const lines = text.split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const isIng = /^ingredients:?$/i, isStep = /^(directions|steps|instructions|method|preparation):?$/i, isNote = /^notes?:?$/i;
   let title = '', mode = '';
-  const out = {ing:[], steps:[], notes:[], source:''};
+  const out = {ing:[], steps:[], notes:[], source:'', servings:'', prep:null, cook:null, types:[], review:[]};
   const addSource = v => { if (!out.source) out.source = v; else if (out.source !== v) out.notes.push('Also from: ' + v); };
   for (const l of lines){
     if (isIng.test(l)) { mode = 'ing'; continue; }
     if (isStep.test(l)) { mode = 'steps'; continue; }
     if (isNote.test(l)) { mode = 'notes'; continue; }
     if ((mode === 'ing' || (mode === '' && title)) && /^\d+[.)]\s+/.test(l)) mode = 'steps';
+    if (mode === '' && title) {
+      const mins = v => { const h = v.match(/(\d+(?:\.\d+)?)\s*(?:hours?|hrs?|h)\b/i), m = v.match(/(\d+)\s*(?:minutes?|mins?|m)\b/i); let t = 0; if (h) t += Math.round(parseFloat(h[1]) * 60); if (m) t += parseInt(m[1], 10); if (!h && !m) { const d = v.match(/\d+/); t = d ? parseInt(d[0], 10) : 0; } return t || null; };
+      let hm;
+      if ((hm = l.match(/^(?:servings?|serves|yield)\s*:\s*(.+)$/i))) { out.servings = hm[1].trim(); continue; }
+      if ((hm = l.match(/^prep(?:\s*time)?\s*:\s*(.+)$/i))) { out.prep = mins(hm[1]); continue; }
+      if ((hm = l.match(/^cook(?:\s*time)?\s*:\s*(.+)$/i))) { out.cook = mins(hm[1]); continue; }
+      if ((hm = l.match(/^types?\s*:\s*(.+)$/i))) { out.types = hm[1].split(',').map(x => x.trim()).filter(Boolean); continue; }
+      if ((hm = l.match(/^review\s*:\s*(.+)$/i))) { out.review.push(hm[1].trim()); continue; }
+    }
     let c = l.replace(/^[-•*●▪]\s*/, '').replace(/^\d+[.)]\s+/, '');
     if (mode || title) {
       const r = splitSource(c);
@@ -482,6 +491,11 @@ $('#imp').addEventListener('change', async () => {
     set('ing', p.ing.join('\n')); set('steps', p.steps.length ? numberSteps(p.steps) : '1. ');
     if (p.notes.length) set('notes', p.notes.join('\n'));
     if (p.source) set('src', p.source);
+    if (p.servings) set('serv', p.servings);
+    if (p.prep) set('prep', p.prep);
+    if (p.cook) set('cook', p.cook);
+    if (p.types.length) { $('#newsec').value = p.types.join(', '); $('#addsec').click(); }
+    if (p.review.length) { f.elements.review.checked = true; set('notes', ['Review: ' + p.review.join('; '), f.elements.notes.value].filter(Boolean).join('\n\n')); }
     $('#ferr').textContent = ''; toast('Filled in from the file. Check it, pick the types, then save.');
   } catch (err) { $('#ferr').textContent = 'Could not read that file: ' + err.message; }
 });
@@ -664,6 +678,7 @@ $('#bfiles').addEventListener('change', async () => {
       if (p.ing.some(l => l.length > 140)) q.why.push('a very long ingredient line, so steps may be mixed in');
       if (p.steps.length === 1 && p.steps[0].length > 600) q.why.push('the steps are one long paragraph');
       if (!p.ing.length && !p.steps.length) p.raw = text;
+      p.review.forEach(x => q.why.push(x));
       if (/^\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4}$/.test(p.title.trim())) q.why.push('the title looks like a date, so check the first line of the file');
       q.p = p;
       const key = norm(p.title);
@@ -688,7 +703,7 @@ $('#bgo').onclick = async () => {
     try {
       const p = q.p;
       const row = {title: p.title, ingredients: p.ing.map(text => ({text})), ingredient_names: p.ing.map(s => s.toLowerCase()),
-        steps: p.steps, source: p.source || null, notes: [q.why.length ? 'Review: ' + q.why.join('; ') + '.' : '', p.notes.join('\n'), p.raw || ''].filter(Boolean).join('\n\n') || null, types: q.why.length ? [...new Set([...types, REVIEW])] : types};
+        steps: p.steps, source: p.source || null, servings: p.servings || null, prep_minutes: p.prep, cook_minutes: p.cook, notes: [q.why.length ? 'Review: ' + q.why.join('; ') + '.' : '', p.notes.join('\n'), p.raw || ''].filter(Boolean).join('\n\n') || null, types: [...new Set([...types, ...p.types, ...(q.why.length ? [REVIEW] : [])])]};
       if ($('#bkeep').checked){
         const ext = (q.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
         const path = 'orig-' + crypto.randomUUID() + '.' + ext;
