@@ -147,7 +147,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <div class="checks" id="tchecks"></div>
   <div style="display:flex;gap:8px;margin-top:8px"><input id="newsec" name="other" placeholder="New section, e.g. Slow cooker"><button type="button" id="addsec" style="white-space:nowrap">Add section</button></div>
   <label class="keep" style="margin-top:12px"><input type="checkbox" name="review"> Needs review (flags this recipe so it is easy to find and fix)</label>
-  <div class="row">
+  <div class="row" hidden style="display:none">
     <div><label for="serv">Servings</label><input id="serv" name="serv"></div>
     <div><label for="prep">Prep (min)</label><input id="prep" name="prep" type="number" min="0"></div>
     <div><label for="cook">Cook (min)</label><input id="cook" name="cook" type="number" min="0"></div>
@@ -158,12 +158,14 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <div id="chk" aria-live="polite"></div>
   <label for="notes">Notes</label><textarea id="notes" name="notes" style="min-height:70px"></textarea>
   <label for="src">Where it came from</label><input id="src" name="src" placeholder="Grandma, a link, a cookbook">
+  <div hidden style="display:none">
   <label for="photo">Photo of the finished dish</label>
   <div class="drop" data-msg="Drag a photo here, or choose one"><span class="fn">Drag a photo here, or choose one</span><input id="photo" name="photo" type="file" accept="image/*"></div>
   <label for="orig">Keep the original on file (photo, PDF, Word, or text)</label>
   <div class="drop" data-msg="Drag the original recipe here, or choose a file"><span class="fn">Drag the original recipe here, or choose a file</span><input id="orig" name="orig" type="file" accept="image/*,application/pdf,.docx,.txt"></div>
   <label class="keep" id="rmp" hidden><input type="checkbox" name="rmphoto"> Remove the current dish photo when I save</label>
   <label class="keep" id="rmo" hidden><input type="checkbox" name="rmorig"> Remove the original file when I save</label>
+  </div>
   <div class="err" id="ferr"></div>
   <div class="acts"><span><button type="button" id="fdel" class="link" hidden>Delete recipe</button></span><span><button type="button" id="cancel">Cancel</button> <button class="pri" type="submit" id="save">Save recipe</button></span></div>
 </form></dialog>
@@ -173,7 +175,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <div class="drop" data-msg="Drag your recipe files here, or choose them"><span class="fn">Drag your recipe files here, or choose them</span><input id="bfiles" type="file" multiple accept=".docx,.txt,.md"></div>
   <label for="btypes">Types to give every imported recipe (optional)</label>
   <input id="btypes" placeholder="e.g. Meal, Crockpot">
-  <label class="keep"><input type="checkbox" id="bkeep" checked> Keep each original file on its recipe</label>
+  <label class="keep" hidden style="display:none"><input type="checkbox" id="bkeep"> Keep each original file on its recipe</label>
   <div id="blist" style="margin:12px 0;max-height:340px;overflow:auto"></div>
   <div class="err" id="berr"></div>
   <div class="acts"><button type="button" id="bclose">Close</button><button class="pri" type="button" id="bgo" disabled>Import</button></div>
@@ -185,7 +187,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <button class="pri" id="rd">Download cookbook</button>
   <h3>Printer-friendly cookbook</h3>
   <p class="sub">Black and white, sized for paper, with an index by section. Open the file and use Print, or Save as PDF.</p>
-  <label class="keep"><input type="checkbox" id="pdphotos"> Include dish photos (uses more ink)</label>
+  <label class="keep" hidden style="display:none"><input type="checkbox" id="pdphotos"> Include dish photos (uses more ink)</label>
   <label class="keep"><input type="checkbox" id="pdnums" checked> Show page numbers (turn off if you plan to add or swap pages)</label>
   <button id="pd">Download printer-friendly cookbook</button>
   <h3>Backup file</h3>
@@ -358,17 +360,15 @@ function show(id){
   const mins = [r.prep_minutes ? `Prep ${r.prep_minutes} min` : '', r.cook_minutes ? `Cook ${r.cook_minutes} min` : '', r.servings ? `Serves ${esc(r.servings)}` : ''].filter(Boolean).join(', ');
   const src = /^https?:\/\//i.test(r.source || '') ? `<a href="${esc(r.source)}" target="_blank" rel="noopener noreferrer">${esc(r.source)}</a>` : esc(r.source);
   $('#vin').innerHTML = `
-    ${u ? `<img class="dph" src="${esc(u)}" alt="${esc(r.title)}">` : ''}
     <h2>${esc(r.title)}</h2>
     <div class="tags">${r.types.map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div>
-    <div class="sub">${mins}</div>
     <div class="rate" role="group" aria-label="Your rating">${[1,2,3,4,5].map(n => `<button data-n="${n}" class="${n<=m?'on':''}" aria-label="${n} stars">★</button>`).join('')}</div>
     <div class="sub">${a ? `Family average ${a.v.toFixed(1)} from ${a.n} rating${a.n>1?'s':''}` : 'No ratings yet. Tap a star to rate it.'}</div>
     <h3>Ingredients</h3><ul>${r.ingredients.map(i => `<li>${esc(i.text)}</li>`).join('')}</ul>
     <h3>Directions</h3><ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
     ${r.notes ? `<h3>Notes</h3><p>${esc(r.notes)}</p>` : ''}
     ${r.source ? `<p class="sub">From: ${src}</p>` : ''}
-    <div class="acts"><button id="del" class="link">Delete</button><span>${r.original_path ? '<button id="vorig">View original</button> ' : ''}<button id="ed">Edit</button> <button class="pri" id="cl">Close</button></span></div>`;
+    <div class="acts"><button id="del" class="link">Delete</button><span><button id="ed">Edit</button> <button class="pri" id="cl">Close</button></span></div>`;
   $('#vin').querySelectorAll('.rate button').forEach(b => b.onclick = async () => {
     const {error} = await db.from('ratings').upsert({recipe_id:id, user_id:me.id, stars:+b.dataset.n, updated_at:new Date().toISOString()});
     if (error) return toast('Could not save rating: ' + error.message);
@@ -753,7 +753,7 @@ $('#pd').onclick = async () => {
     const idx = keys.map(k => `<div class="g"><h3>${esc(k)}</h3><ul>${g.get(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('');
     const body = sorted.map(r => {
       const a = avg(r.id);
-      const meta = [r.servings ? `Serves ${esc(r.servings)}` : '', r.prep_minutes ? `Prep ${r.prep_minutes} min` : '', r.cook_minutes ? `Cook ${r.cook_minutes} min` : ''].filter(Boolean).join(', ');
+      const meta = '';
       return `<section class="r"><h2>${esc(r.title)}</h2>`
         + (imgs[r.id] ? `<img src="${imgs[r.id]}" alt="">` : '')
         + (typesOf(r).length ? `<p class="m">${esc(typesOf(r).join(', '))}</p>` : '')
@@ -803,7 +803,7 @@ $('#rd').onclick = async () => {
     const toc = sorted.map(r => `<li><a href="#r-${r.id}">${esc(r.title)}</a></li>`).join('');
     const body = sorted.map(r => {
       const a = avg(r.id);
-      const meta = [r.servings ? `Serves ${esc(r.servings)}` : '', r.prep_minutes ? `Prep ${r.prep_minutes} min` : '', r.cook_minutes ? `Cook ${r.cook_minutes} min` : ''].filter(Boolean).join(', ');
+      const meta = '';
       return `<section class="r" id="r-${r.id}"><h2>${esc(r.title)}</h2>`
         + (r.types.length ? `<p class="m">${esc(r.types.join(', '))}</p>` : '')
         + (meta ? `<p class="m">${meta}</p>` : '')
