@@ -224,7 +224,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
 <dialog id="bk"><div class="in">
   <h2>Backup and restore</h2>
   <h3>Readable cookbook</h3>
-  <p class="sub">One file that opens in any browser and prints cleanly, with every recipe and dish photo. This is your safety copy if the cookbook ever goes away.</p>
+  <p class="sub">One file that opens in any browser and prints cleanly, with every recipe. This is your safety copy if the cookbook ever goes away.</p>
   <button class="pri" id="rd">Download cookbook</button>
   <h3>Printer-friendly cookbook</h3>
   <p class="sub">Black and white, sized for paper, with an index by section. Open the file and use Print, or Save as PDF.</p>
@@ -232,7 +232,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <label class="keep"><input type="checkbox" id="pdnums" checked> Show page numbers (turn off if you plan to add or swap pages)</label>
   <button id="pd">Download printer-friendly cookbook</button>
   <h3>Backup file</h3>
-  <p class="sub">The recipes as data, for restoring into this or a new cookbook. Dish photos and original files are not included.</p>
+  <p class="sub">The recipes as data, for restoring into this or a new cookbook.</p>
   <button id="exp">Download backup file</button>
   <div class="adm">
   <h3>Restore from a backup file</h3>
@@ -247,7 +247,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <button id="clrgo">Clear servings, times, photos and original files</button>
   <div class="err" id="clrerr"></div>
   <details style="margin-top:18px"><summary class="sub" style="cursor:pointer">Test tools</summary>
-    <p class="sub" style="margin-top:8px">For testing the cookbook. This deletes every recipe, rating, dish photo, and original file for everyone, and it cannot be undone. Download the readable cookbook first if you want a copy.</p>
+    <p class="sub" style="margin-top:8px">For testing the cookbook. This deletes every recipe and rating for everyone, and it cannot be undone. Download the readable cookbook first if you want a copy.</p>
     <label for="wipe">Type DELETE ALL to turn on the button</label>
     <input id="wipe" autocomplete="off">
     <button type="button" id="wipego" disabled style="margin-top:8px;border-color:#c0392b;color:#c0392b">Delete everything</button>
@@ -997,7 +997,7 @@ $('#rgo').onclick = async () => {
       if (error) throw error;
       done += chunk.length; btn.textContent = `Restoring ${done} of ${rdata.length}...`;
     }
-    $('#rinfo').textContent = `Restored ${done} recipes. Dish photos, original files, and ratings are not part of the backup file.`;
+    $('#rinfo').textContent = `Restored ${done} recipes. Ratings are not part of the backup file.`;
   } catch (err) { $('#rerr').textContent = `Restored ${done}, then stopped: ${err.message}`; }
   rdata = null; btn.textContent = 'Restore';
   await load();
