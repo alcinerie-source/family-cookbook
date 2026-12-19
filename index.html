@@ -24,6 +24,7 @@ input,select,textarea{width:100%;padding:9px 11px;border:1px solid var(--line);b
 textarea{min-height:110px;resize:vertical}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
 [hidden]{display:none!important}
+.cookrow{display:flex;gap:8px;align-items:center;margin:6px 0}.cookrow input{width:auto}#clist{list-style:none;padding:0;margin:6px 0}#clist li{display:flex;justify-content:space-between;padding:3px 0}#hbody ol{margin:4px 0 14px;padding-left:22px}#hbody h3{margin:16px 0 2px}
 body.noadm .adm{display:none!important}
 .wrap{max-width:1000px;margin:0 auto;padding:18px 16px 60px}
 #login{max-width:340px;margin:12vh auto;padding:0 16px}
@@ -40,6 +41,7 @@ header.top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;justify-conte
 header.top h1{font-size:30px}
 .tools{display:flex;flex-wrap:wrap;gap:8px}
 .bar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px}
+.bar select{width:auto;flex:0 1 auto}
 .bar input{flex:1 1 260px}
 .bar select{flex:0 0 auto;width:auto}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
@@ -120,6 +122,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
     <div class="tools">
       <button class="pri" id="add">Add recipe</button>
       <button id="bulkbtn">Import many</button>
+      <button id="hist">Cooking history</button>
       <button id="bkbtn">Backup</button>
       <button class="link" id="out">Sign out</button>
     </div>
@@ -130,12 +133,29 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
       <option value="new">Newest</option>
       <option value="top">Top rated</option>
       <option value="az">A to Z</option>
+      <option value="cooked">Most cooked</option>
+      <option value="recent">Cooked most recently</option>
+    </select>
+    <select id="cookf" aria-label="Filter by how often cooked">
+      <option value="">Any cooking history</option>
+      <option value="never">Never cooked</option>
+      <option value="30">Cooked in the last 30 days</option>
+      <option value="year">Cooked this year</option>
+      <option value="3">Cooked 3 or more times</option>
+      <option value="stale">Not cooked in 6 months</option>
     </select>
   </div>
   <div class="chips" id="chips"></div>
   <div class="list" id="grid"></div>
 </div>
 
+<dialog id="hd"><div class="in">
+  <h2>Cooking history</h2>
+  <label for="hwin">Show</label>
+  <select id="hwin"><option value="30">Last 30 days</option><option value="90">Last 3 months</option><option value="365">Last 12 months</option><option value="all" selected>All time</option></select>
+  <div id="hbody"></div>
+  <div class="acts"><span></span><button class="pri" id="hclose">Close</button></div>
+</div></dialog>
 <dialog id="view"><div class="in" id="vin"></div></dialog>
 <dialog id="edit"><form class="in" id="form">
   <h2 id="ftitle">Add recipe</h2>
@@ -285,10 +305,12 @@ db.auth.onAuthStateChange((ev, s) => {
 
 /* ---- data ---- */
 async function load(){
-  const [r, t] = await Promise.all([
+  const [r, t, c] = await Promise.all([
     db.from('recipes').select('*').order('created_at',{ascending:false}),
-    db.from('ratings').select('*')
+    db.from('ratings').select('*'),
+    db.from('cooks').select('*')
   ]);
+  cooksOk = !c.error; cooks = c.error ? [] : c.data;
   if (r.error || t.error) return toast('Could not load recipes: ' + (r.error||t.error).message);
   recipes = r.data; ratings = t.data; urls = {};
   const paths = recipes.map(x => x.photo_path).filter(Boolean);
@@ -298,6 +320,11 @@ async function load(){
   }
   render();
 }
+let cooks = [], cooksOk = true;
+const todayStr = () => new Date().toLocaleDateString('en-CA');
+const fmtD = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, {year: 'numeric', month: 'short', day: 'numeric'});
+const daysAgo = d => Math.floor((Date.now() - new Date(d + 'T12:00:00')) / 864e5);
+const cooksOf = id => cooks.filter(c => c.recipe_id === id).sort((a, b) => b.cooked_on.localeCompare(a.cooked_on));
 const avg = id => { const a = ratings.filter(x => x.recipe_id === id); return a.length ? {v:a.reduce((s,x)=>s+x.stars,0)/a.length, n:a.length} : null };
 const mine = id => ratings.find(x => x.recipe_id === id && x.user_id === me.id)?.stars || 0;
 const starText = v => '★'.repeat(Math.round(v)) + '☆'.repeat(5 - Math.round(v));
@@ -329,6 +356,16 @@ function plate(r, u){
 }
 
 /* ---- list ---- */
+function cookMatch(r){
+  const f = $('#cookf').value; if (!f) return true;
+  const cs = cooksOf(r.id), last = cs[0]?.cooked_on;
+  if (f === 'never') return !cs.length;
+  if (f === '30') return !!last && daysAgo(last) <= 30;
+  if (f === 'year') return cs.some(c => c.cooked_on.slice(0, 4) === todayStr().slice(0, 4));
+  if (f === '3') return cs.length >= 3;
+  if (f === 'stale') return !last || daysAgo(last) > 180;
+  return true;
+}
 function render(){
   const terms = $('#q').value.toLowerCase().split(',').map(s => s.trim()).filter(Boolean);
   const types = [...new Set(recipes.flatMap(r => r.types))].sort((a, b) => a === REVIEW ? -1 : b === REVIEW ? 1 : a.localeCompare(b));
@@ -339,13 +376,16 @@ function render(){
   $('#chips').querySelectorAll('button').forEach(b => b.onclick = () => { filt = b.dataset.t === 'All' ? null : b.dataset.t; render(); });
   let list = recipes.filter(r =>
     (!filt || (filt === UNS ? isUns(r) : r.types.includes(filt))) &&
-    terms.every(t => r.title.toLowerCase().includes(t) || r.ingredient_names.some(n => n.includes(t))));
+    terms.every(t => r.title.toLowerCase().includes(t) || r.ingredient_names.some(n => n.includes(t))) &&
+    cookMatch(r));
   const so = $('#sort').value;
   if (so === 'top') list.sort((a,b) => (avg(b.id)?.v||0) - (avg(a.id)?.v||0));
   if (so === 'az') list.sort((a,b) => a.title.localeCompare(b.title));
+  if (so === 'cooked') list.sort((a,b) => cooksOf(b.id).length - cooksOf(a.id).length || a.title.localeCompare(b.title));
+  if (so === 'recent') list.sort((a,b) => (cooksOf(b.id)[0]?.cooked_on || '').localeCompare(cooksOf(a.id)[0]?.cooked_on || '') || a.title.localeCompare(b.title));
   const item = (r, ctx) => {
     const a = avg(r.id), rv = r.types.includes(REVIEW) && ctx !== REVIEW, un = isUns(r) && ctx !== UNS;
-    return `<button class="item" data-id="${r.id}">${SHOW_ICONS ? plate(r, urls[r.photo_path]) : ''}<span class="it"><span class="tt">${esc(r.title)}</span><span class="sub">${esc(r.types.filter(t => t !== REVIEW).join(', '))}</span></span>${rv ? '<span class="rev">Needs review</span>' : ''}${un ? '<span class="uns">Unsorted</span>' : ''}<span class="stars" title="${a ? a.v.toFixed(1) : 'Not rated yet'}">${a ? starText(a.v) : ''}</span></button>`;
+    return `<button class="item" data-id="${r.id}">${SHOW_ICONS ? plate(r, urls[r.photo_path]) : ''}<span class="it"><span class="tt">${esc(r.title)}</span><span class="sub">${esc(r.types.filter(t => t !== REVIEW).join(', '))}${cooksOf(r.id).length ? esc(' · Cooked ' + cooksOf(r.id).length + (cooksOf(r.id).length === 1 ? ' time' : ' times')) : ''}</span></span>${rv ? '<span class="rev">Needs review</span>' : ''}${un ? '<span class="uns">Unsorted</span>' : ''}<span class="stars" title="${a ? a.v.toFixed(1) : 'Not rated yet'}">${a ? starText(a.v) : ''}</span></button>`;
   };
   const cnt = n => `(${n} recipe${n === 1 ? '' : 's'})`;
   const head = (name, n, cls) => `<h2 class="sec${cls}">${esc(name)} <span class="cnt">${cnt(n)}</span></h2>`;
@@ -361,7 +401,66 @@ function render(){
   $('#grid').innerHTML = html;
   $('#grid').querySelectorAll('.item').forEach(b => b.onclick = () => show(b.dataset.id));
 }
-$('#q').oninput = render; $('#sort').onchange = render;
+$('#q').oninput = render; $('#sort').onchange = render; $('#cookf').onchange = render;
+
+/* ---- cooking history ---- */
+function paintCooks(id){
+  const box = $('#cooksec'); if (!box) return;
+  if (!cooksOk){ box.innerHTML = '<p class="sub">Cooking history needs a one-time setup in Supabase. Ask the cookbook admin.</p>'; return; }
+  const cs = cooksOf(id);
+  box.innerHTML = `<div class="sub">${cs.length ? `Cooked ${cs.length} time${cs.length === 1 ? '' : 's'}. Last: ${esc(fmtD(cs[0].cooked_on))} (${daysAgo(cs[0].cooked_on) <= 0 ? 'today' : daysAgo(cs[0].cooked_on) + ' days ago'}).` : 'Not cooked yet.'}</div>
+    <div class="cookrow"><input type="date" id="cdate" value="${todayStr()}" max="${todayStr()}" aria-label="Date cooked"><button class="pri" id="cadd">I cooked this</button></div>
+    <ul id="clist">${cs.slice(0, 8).map(c => `<li><span>${esc(fmtD(c.cooked_on))}</span>${c.user_id === me.id ? `<button class="link" data-c="${c.id}">Remove</button>` : ''}</li>`).join('')}</ul>${cs.length > 8 ? `<div class="sub">and ${cs.length - 8} earlier</div>` : ''}`;
+  $('#cadd').onclick = async () => {
+    const d = $('#cdate').value || todayStr(); $('#cadd').disabled = true;
+    const {data, error} = await db.from('cooks').insert({recipe_id: id, cooked_on: d}).select().single();
+    if (error) { toast('Could not save: ' + error.message); $('#cadd').disabled = false; return; }
+    cooks.push(data); paintCooks(id); render();
+  };
+  box.querySelectorAll('[data-c]').forEach(b => b.onclick = async () => {
+    const {error} = await db.from('cooks').delete().eq('id', b.dataset.c);
+    if (error) return toast('Could not remove: ' + error.message);
+    cooks = cooks.filter(c => c.id !== b.dataset.c); paintCooks(id); render();
+  });
+}
+const SKIP_ING = /\b(broth|stock|bouillon|powder|seasoning|spice|sauce|paste|oil|juice|vinegar|dressing|flakes|crushed|extract|cheese|milk|cream|water|salt|syrup|jelly|mayo|mayonnaise|mustard|butter|cayenne|paprika|ground pepper|black pepper|zest)\b/i;
+const MEAL_FOODS = [
+  ['Meat and fish','shrimp',/shrimp|prawn/],['Meat and fish','fish',/salmon|tuna|\bcod\b|tilapia|halibut|trout|\bfish\b/],
+  ['Meat and fish','turkey',/turkey/],['Meat and fish','chicken',/chicken|drumstick/],['Meat and fish','beef',/beef|steak|brisket|sirloin|chuck|meatball/],
+  ['Meat and fish','lamb',/\blamb\b/],['Meat and fish','pork',/pork|bacon|\bham\b|sausage|prosciutto|pancetta/],
+  ['Grains and pasta','rice',/\brice\b/],['Grains and pasta','quinoa',/quinoa/],['Grains and pasta','oats',/\boats?\b|oatmeal/],
+  ['Grains and pasta','pasta',/pasta|spaghetti|macaroni|penne|rigatoni|ziti|rotelli|noodle|lasagna|fettuccine|orzo|\bshells\b|elbow/],
+  ['Grains and pasta','bread',/\bbread\b|tortilla|\bbuns?\b/],['Grains and pasta','barley, couscous and other grains',/barley|couscous|bulgur|farro/],
+  ['Vegetables','sweet potato',/sweet potato/],['Vegetables','potato',/potato/],['Vegetables','onion',/onion|scallion|shallot/],
+  ['Vegetables','carrot',/carrot/],['Vegetables','celery',/celery/],['Vegetables','tomato',/tomato/],
+  ['Vegetables','bell pepper',/bell pepper|(?:red|green|yellow|orange) pepper|\bpeppers\b/],['Vegetables','jalapeno',/jalape/],
+  ['Vegetables','zucchini and squash',/zucchini|squash|pumpkin/],['Vegetables','broccoli',/broccoli/],['Vegetables','cauliflower',/cauliflower/],
+  ['Vegetables','cabbage',/cabbage|bok choy/],['Vegetables','kale',/\bkale\b/],['Vegetables','spinach',/spinach/],['Vegetables','lettuce and greens',/lettuce|arugula|greens/],
+  ['Vegetables','mushroom',/mushroom/],['Vegetables','corn',/\bcorn\b/],['Vegetables','peas',/\bpeas\b/],['Vegetables','green beans',/green beans/],
+  ['Vegetables','beans',/\bbeans?\b|chickpea|lentil/],['Vegetables','cucumber',/cucumber/],['Vegetables','radish',/radish/],
+  ['Vegetables','eggplant',/eggplant/],['Vegetables','beet',/\bbeets?\b/],['Vegetables','asparagus',/asparagus/],['Vegetables','leek',/\bleeks?\b/]
+];
+function foodOf(text){
+  const t = String(text).toLowerCase(); if (SKIP_ING.test(t)) return null;
+  const f = MEAL_FOODS.find(x => x[2].test(t)); return f ? [f[0], f[1]] : null;
+}
+function paintHistory(){
+  const w = $('#hwin').value, cut = w === 'all' ? null : w * 1;
+  const inWin = cooks.filter(c => cut === null || daysAgo(c.cooked_on) <= cut);
+  const by = new Map(); inWin.forEach(c => by.set(c.recipe_id, (by.get(c.recipe_id) || 0) + 1));
+  const rows = [...by].map(([id, n]) => [recipes.find(r => r.id === id), n]).filter(x => x[0]).sort((a, b) => b[1] - a[1] || a[0].title.localeCompare(b[0].title));
+  const ing = new Map();
+  rows.forEach(([r, n]) => { new Set((r.ingredients || []).map(i => foodOf(i.text)).filter(Boolean).map(f => f.join('|'))).forEach(k => ing.set(k, (ing.get(k) || 0) + n)); });
+  const grp = g => [...ing].filter(([k]) => k.startsWith(g + '|')).map(([k, n]) => [k.split('|')[1], n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
+  const never = recipes.filter(r => !cooks.some(c => c.recipe_id === r.id)).length;
+  const li = a => '<ol>' + a.map(x => `<li>${esc(x[0])} <span class="sub">(${x[1]})</span></li>`).join('') + '</ol>';
+  $('#hbody').innerHTML = !cooksOk ? '<p class="sub">Cooking history needs a one-time setup in Supabase. Ask the cookbook admin.</p>' : `
+    <p>${inWin.length} time${inWin.length === 1 ? '' : 's'} cooked across ${rows.length} recipe${rows.length === 1 ? '' : 's'}. ${never} recipe${never === 1 ? ' has' : 's have'} never been cooked.</p>
+    ${rows.length ? `<h3>Most cooked recipes</h3>${li(rows.slice(0, 10).map(([r, n]) => [r.title, n]))}<h3>Ingredients used most</h3><p class="sub">Meat, vegetables and grains only, counted once for every time a recipe was cooked.</p>${['Meat and fish', 'Vegetables', 'Grains and pasta'].map(g => grp(g).length ? `<h4>${g}</h4>${li(grp(g))}` : '').join('')}` : '<p class="sub">Nothing cooked in this time range yet. Open a recipe and select "I cooked this".</p>'}`;
+}
+$('#hist').onclick = () => { paintHistory(); $('#hd').showModal(); };
+$('#hwin').onchange = paintHistory;
+$('#hclose').onclick = () => $('#hd').close();
 
 /* ---- detail ---- */
 function show(id){
@@ -378,7 +477,10 @@ function show(id){
     <h3>Directions</h3><ol>${r.steps.map(s => `<li>${esc(s)}</li>`).join('')}</ol>
     ${r.notes ? `<h3>Notes</h3><p>${esc(r.notes)}</p>` : ''}
     ${r.source ? `<p class="sub">From: ${src}</p>` : ''}
+    <h3>Cooking history</h3>
+    <div id="cooksec"></div>
     <div class="acts"><button id="del" class="link">Delete</button><span><button id="ed">Edit</button> <button class="pri" id="cl">Close</button></span></div>`;
+  paintCooks(r.id);
   $('#vin').querySelectorAll('.rate button').forEach(b => b.onclick = async () => {
     const {error} = await db.from('ratings').upsert({recipe_id:id, user_id:me.id, stars:+b.dataset.n, updated_at:new Date().toISOString()});
     if (error) return toast('Could not save rating: ' + error.message);
