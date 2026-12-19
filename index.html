@@ -216,8 +216,6 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <h2>Import many recipes</h2>
   <p class="sub">Drop Word (.docx) or text files. Each file becomes one recipe, and the title is the first line of the file, kept exactly as written.</p>
   <div class="drop" data-msg="Drag your recipe files here, or choose them"><span class="fn">Drag your recipe files here, or choose them</span><input id="bfiles" type="file" multiple accept=".docx,.txt,.md"></div>
-  <label for="btypes">Types to give every imported recipe (optional)</label>
-  <input id="btypes" placeholder="e.g. Meal, Crockpot">
   <label class="keep" hidden style="display:none"><input type="checkbox" id="bkeep"> Keep each original file on its recipe</label>
   <div id="blist" style="margin:12px 0;max-height:340px;overflow:auto"></div>
   <div class="err" id="berr"></div>
@@ -633,7 +631,6 @@ $('#imp').addEventListener('change', async () => {
     if (p.servings) set('serv', p.servings);
     if (p.prep) set('prep', p.prep);
     if (p.cook) set('cook', p.cook);
-    if (p.types.length) { $('#newsec').value = p.types.join(', '); $('#addsec').click(); }
     if (p.review.length) { f.elements.review.checked = true; set('notes', ['Review: ' + p.review.join('; '), f.elements.notes.value].filter(Boolean).join('\n\n')); }
     $('#ferr').textContent = ''; toast('Filled in from the file. Check it, pick the types, then save.');
   } catch (err) { $('#ferr').textContent = 'Could not read that file: ' + err.message; }
@@ -834,7 +831,6 @@ $('#bfiles').addEventListener('change', async () => {
 });
 $('#bgo').onclick = async () => {
   const btn = $('#bgo'); btn.disabled = true; $('#berr').textContent = '';
-  const types = [...new Set($('#btypes').value.split(',').map(s => s.trim()).filter(Boolean))];
   let done = 0; const failed = [];
   const todo = bq.filter(x => x.ok);
   for (const q of todo){
@@ -842,7 +838,7 @@ $('#bgo').onclick = async () => {
     try {
       const p = q.p;
       const row = {title: p.title, ingredients: p.ing.map(text => ({text})), ingredient_names: p.ing.map(s => s.toLowerCase()),
-        steps: p.steps, source: p.source || null, servings: null, prep_minutes: null, cook_minutes: null, notes: [q.why.length ? 'Review: ' + q.why.join('; ') + '.' : '', p.notes.join('\n'), p.raw || ''].filter(Boolean).join('\n\n') || null, types: [...new Set([...types, ...p.types, ...(q.why.length ? [REVIEW] : [])])]};
+        steps: p.steps, source: p.source || null, servings: null, prep_minutes: null, cook_minutes: null, notes: [q.why.length ? 'Review: ' + q.why.join('; ') + '.' : '', p.notes.join('\n'), p.raw || ''].filter(Boolean).join('\n\n') || null, types: q.why.length ? [REVIEW] : []};
       if ($('#bkeep').checked){
         const ext = (q.file.name.split('.').pop() || 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'bin';
         const path = 'orig-' + crypto.randomUUID() + '.' + ext;
