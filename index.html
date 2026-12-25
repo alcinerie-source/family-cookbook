@@ -282,6 +282,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <select id="chbase" aria-label="Compare with"><option value="print">Since the last printer-friendly cookbook</option><option value="backup">Since the last backup file or readable cookbook</option><option value="date">Since a date I choose</option></select>
   <input type="date" id="chdate" style="margin-top:8px" hidden aria-label="Changed since this date">
   <div id="chinfo" class="sub chg" style="margin:10px 0"></div>
+  <label class="keep"><input type="checkbox" id="chnb" checked> Also include the recipe before and after each one, since double-sided sheets share pages</label>
   <div class="cookrow" style="flex-wrap:wrap"><button id="chprint">Download pages for new and changed recipes</button><button id="chmark">Mark as up to date</button></div>
   <h3>Restore from a backup file</h3>
   <div class="drop" data-msg="Drag a backup file (.json) here, or choose it"><span class="fn">Drag a backup file (.json) here, or choose it</span><input id="rfile" type="file" accept=".json,application/json"></div>
@@ -915,7 +916,8 @@ $('#bgo').onclick = async () => {
 };
 
 /* ---- printer-friendly cookbook ---- */
-async function buildPrintable(only){
+async function buildPrintable(only, nb){
+  nb = nb || new Set();
   const btn = $(only ? '#chprint' : '#pd'), label = btn.textContent; btn.disabled = true;
   const pool = only || recipes;
   try {
@@ -939,7 +941,7 @@ async function buildPrintable(only){
     const body = sorted.map(r => {
       const a = avg(r.id);
       const meta = '';
-      return `<section class="r"><h2>${esc(r.title)}</h2>`
+      return `<section class="r">${nb.has(r.id) ? '<p class="m noprint" style="color:#a05a00">Neighbor page: reprint only if it shares a sheet with a changed page.</p>' : ''}<h2>${esc(r.title)}</h2>`
         + (imgs[r.id] ? `<img src="${imgs[r.id]}" alt="">` : '')
         + (typesOf(r).length ? `<p class="m">${esc(typesOf(r).join(', '))}</p>` : '')
         + (meta ? `<p class="m">${meta}</p>` : '')
@@ -950,7 +952,7 @@ async function buildPrintable(only){
         + (r.source ? `<p class="m">From: ${esc(r.source)}</p>` : '') + `</section>`;
     }).join('');
     const css = `@page{margin:.75in .7in}body{font:11.5pt/1.45 Georgia,'Times New Roman',serif;color:#000;background:#fff;max-width:7in;margin:0 auto;padding:16px}h1{font-size:30pt;margin:0 0 4pt}h2{font-size:18pt;margin:0 0 2pt}h3{font-size:12pt;margin:10pt 0 3pt}.m{color:#333;font-size:10pt;margin:1pt 0}.cover{page-break-after:always}.idx{columns:2;font-size:10pt}.g{break-inside:avoid;margin-bottom:8pt}.g h3{margin:0 0 2pt}.g ul{margin:0;padding-left:14pt}.r{padding:0;break-before:page;page-break-before:always}.r:first-of-type{break-before:auto}img{max-width:2.2in;max-height:1.8in;float:right;margin:0 0 6pt 10pt}ul,ol{margin:2pt 0 0;padding-left:18pt}li{margin:1.5pt 0}button{font:inherit;padding:8px 14px;margin-bottom:14px}@media print{.noprint{display:none}body{padding:0}}`;
-    const doc = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chandler Family Cookbook</title><style>${css}</style><style id="pns" media="${$('#pdnums').checked ? 'all' : 'not all'}">@page{@bottom-center{content:counter(page);font:10pt Georgia,serif}}</style></head><body><div class="noprint"><button onclick="window.print()">Print or save as PDF</button> <label style="margin-left:10px"><input type="checkbox" id="pn" ${$('#pdnums').checked ? 'checked' : ''} onchange="document.getElementById('pns').media=this.checked?'all':'not all'"> Page numbers</label></div><div class="cover"><h1>Chandler Family Cookbook</h1><p class="m">${recipes.length} recipes${only ? ', with pages for the ' + pool.length + ' new and changed' : ''}, saved ${new Date().toLocaleDateString()}</p><h2 style="margin-top:18pt">Recipes by section</h2><div class="idx">${idx}</div></div>${body}</body></html>`;
+    const doc = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chandler Family Cookbook</title><style>${only ? css + '.r,.r:first-of-type{break-before:right;page-break-before:right}' : css}</style><style id="pns" media="${$('#pdnums').checked ? 'all' : 'not all'}">@page{@bottom-center{content:counter(page);font:10pt Georgia,serif}}</style></head><body><div class="noprint"><button onclick="window.print()">Print or save as PDF</button> <label style="margin-left:10px"><input type="checkbox" id="pn" ${$('#pdnums').checked ? 'checked' : ''} onchange="document.getElementById('pns').media=this.checked?'all':'not all'"> Page numbers</label></div><div class="cover"><h1>Chandler Family Cookbook</h1><p class="m">${recipes.length} recipes${only ? ', with ' + pool.length + ' pages below (' + (pool.length - nb.size) + ' new or changed' + (nb.size ? ', ' + nb.size + ' neighbors' : '') + '). Each recipe starts on a front side, so a blank back page is expected' : ''}, saved ${new Date().toLocaleDateString()}</p><h2 style="margin-top:18pt">Recipes by section</h2><div class="idx">${idx}</div></div>${body}</body></html>`;
     const a2 = document.createElement('a');
     a2.href = URL.createObjectURL(new Blob([doc], {type: 'text/html'}));
     a2.download = 'family-cookbook-' + (only ? 'changed-pages-' : 'printable-') + new Date().toISOString().slice(0, 10) + '.html';
@@ -1330,7 +1332,16 @@ function paintChanges(){
 }
 $('#chbase').onchange = paintChanges; $('#chdate').onchange = paintChanges;
 $('#chmark').onclick = () => { saveBase($('#chbase').value); if (!diffBase($('#chbase').value)) return toast('This browser would not save the marker. Use Since a date I choose instead.'); paintChanges(); toast('Marked as up to date. Changes will be listed from now on.'); };
-$('#chprint').onclick = () => { const d = curDiff(); if (!d) return; buildPrintable([...d.added, ...d.changed.map(x => x.r)]); };
+$('#chprint').onclick = () => {
+  const d = curDiff(); if (!d) return;
+  const targets = [...d.added, ...d.changed.map(x => x.r)], ids = new Set(targets.map(r => r.id)), nb = new Set();
+  if ($('#chnb').checked){
+    const all = [...recipes].sort((x, y) => x.title.localeCompare(y.title));
+    all.forEach((r, i) => { if (ids.has(r.id)) [all[i - 1], all[i + 1]].forEach(n => { if (n && !ids.has(n.id)) nb.add(n.id); }); });
+  }
+  const pool = recipes.filter(r => ids.has(r.id) || nb.has(r.id));
+  buildPrintable(pool, nb);
+};
 savePlan();
 
 $('#exp').onclick = () => {
