@@ -933,7 +933,7 @@ async function buildPrintable(only){
     const typesOf = r => r.types.filter(t => t !== REVIEW);
     const sorted = [...pool].sort((a, b) => a.title.localeCompare(b.title));
     const g = new Map();
-    sorted.forEach(r => (typesOf(r).length ? typesOf(r) : [UNS]).forEach(t => { if (!g.has(t)) g.set(t, []); g.get(t).push(r.title); }));
+    [...recipes].sort((a, b) => a.title.localeCompare(b.title)).forEach(r => (typesOf(r).length ? typesOf(r) : [UNS]).forEach(t => { if (!g.has(t)) g.set(t, []); g.get(t).push(r.title); }));
     const keys = [...g.keys()].sort((x, y) => x === UNS ? 1 : y === UNS ? -1 : x.localeCompare(y));
     const idx = keys.map(k => `<div class="g"><h3>${esc(k)}</h3><ul>${g.get(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('');
     const body = sorted.map(r => {
