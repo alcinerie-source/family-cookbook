@@ -279,7 +279,8 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <div class="adm">
   <h3>What changed since the last backup</h3>
   <p class="sub">Compares the recipes now with the last time this device downloaded a copy, so you know which pages to reprint.</p>
-  <select id="chbase" aria-label="Compare with"><option value="print">Since the last printer-friendly cookbook</option><option value="backup">Since the last backup file or readable cookbook</option></select>
+  <select id="chbase" aria-label="Compare with"><option value="print">Since the last printer-friendly cookbook</option><option value="backup">Since the last backup file or readable cookbook</option><option value="date">Since a date I choose</option></select>
+  <input type="date" id="chdate" style="margin-top:8px" hidden aria-label="Changed since this date">
   <div id="chinfo" class="sub chg" style="margin:10px 0"></div>
   <div class="cookrow" style="flex-wrap:wrap"><button id="chprint">Download pages for new and changed recipes</button><button id="chmark">Mark as up to date</button></div>
   <h3>Restore from a backup file</h3>
@@ -1301,22 +1302,35 @@ function diffBase(kind){
   Object.entries(base.items).forEach(([id, o]) => { if (!recipes.some(r => r.id === id)) removed.push(o.t); });
   return {at: base.at, added, changed, removed};
 }
+function diffDate(str){
+  if (!str) return null;
+  const t = new Date(str + 'T00:00:00').getTime(), added = [], changed = [];
+  recipes.forEach(r => { if (new Date(r.created_at).getTime() >= t) added.push(r); else if (new Date(r.updated_at).getTime() >= t) changed.push({r, f: []}); });
+  return {at: new Date(t).toISOString(), added, changed, removed: [], byDate: true};
+}
+function curDiff(){ const k = $('#chbase').value; return k === 'date' ? diffDate($('#chdate').value) : diffBase(k); }
 function paintChanges(){
-  const kind = $('#chbase').value, d = diffBase(kind), info = $('#chinfo');
+  const kind = $('#chbase').value, info = $('#chinfo');
+  $('#chdate').hidden = kind !== 'date'; $('#chmark').hidden = kind === 'date';
+  const d = curDiff();
   const lbl = kind === 'print' ? 'printer-friendly cookbook' : 'backup';
-  if (!d){ info.innerHTML = `Nothing has been downloaded on this device yet, so there is nothing to compare. Tap Mark as up to date to start tracking from now, or download the ${lbl}.`; $('#chprint').disabled = true; return; }
-  const when = new Date(d.at).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
+  if (!d){
+    info.innerHTML = kind === 'date' ? 'Pick the date you last printed or backed up. New and edited recipes since then are listed.' : `This device has no saved copy to compare with yet. Either press <b>Mark as up to date</b> (changes will show from now on), download the ${lbl}, or choose <b>Since a date I choose</b> above to look back from a date you remember.`;
+    $('#chprint').disabled = true; return;
+  }
+  const when = new Date(d.at).toLocaleString(undefined, d.byDate ? {dateStyle: 'medium'} : {dateStyle: 'medium', timeStyle: 'short'});
   const n = d.added.length + d.changed.length + d.removed.length;
   const ul = a => `<ul>${a.map(x => `<li>${x}</li>`).join('')}</ul>`;
-  info.innerHTML = `Last ${lbl} on this device: <b>${esc(when)}</b>. ` + (n ? '' : 'No recipes have changed since then.')
+  info.innerHTML = (d.byDate ? `Since <b>${esc(when)}</b>. ` : `Last ${lbl} on this device: <b>${esc(when)}</b>. `) + (n ? '' : 'No recipes have changed since then.')
     + (d.added.length ? `<div><b>New (${d.added.length}) - print these:</b>${ul(d.added.map(r => esc(r.title)))}</div>` : '')
-    + (d.changed.length ? `<div><b>Changed (${d.changed.length}) - reprint these:</b>${ul(d.changed.map(x => esc(x.r.title) + ' <span class="sub">(' + esc(x.f.join(', ')) + ')</span>'))}</div>` : '')
-    + (d.removed.length ? `<div><b>Deleted (${d.removed.length}) - take these pages out:</b>${ul(d.removed.map(esc))}</div>` : '');
+    + (d.changed.length ? `<div><b>Changed (${d.changed.length}) - reprint these:</b>${ul(d.changed.map(x => esc(x.r.title) + (x.f.length ? ' <span class="sub">(' + esc(x.f.join(', ')) + ')</span>' : '')))}</div>` : '')
+    + (d.removed.length ? `<div><b>Deleted (${d.removed.length}) - take these pages out:</b>${ul(d.removed.map(esc))}</div>` : '')
+    + (d.byDate ? '<div class="sub">Date mode cannot show deleted recipes, and a recipe edited for any reason counts as changed.</div>' : '');
   $('#chprint').disabled = !(d.added.length + d.changed.length);
 }
-$('#chbase').onchange = paintChanges;
-$('#chmark').onclick = () => { saveBase($('#chbase').value); paintChanges(); toast('Marked as up to date'); };
-$('#chprint').onclick = () => { const d = diffBase($('#chbase').value); if (!d) return; buildPrintable([...d.added, ...d.changed.map(x => x.r)]); };
+$('#chbase').onchange = paintChanges; $('#chdate').onchange = paintChanges;
+$('#chmark').onclick = () => { saveBase($('#chbase').value); if (!diffBase($('#chbase').value)) return toast('This browser would not save the marker. Use Since a date I choose instead.'); paintChanges(); toast('Marked as up to date. Changes will be listed from now on.'); };
+$('#chprint').onclick = () => { const d = curDiff(); if (!d) return; buildPrintable([...d.added, ...d.changed.map(x => x.r)]); };
 savePlan();
 
 $('#exp').onclick = () => {
