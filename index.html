@@ -272,6 +272,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <h3>Printer-friendly cookbook</h3>
   <p class="sub">Black and white, sized for paper, with an index by section. Open the file and use Print, or Save as PDF.</p>
   <label class="keep" hidden style="display:none"><input type="checkbox" id="pdphotos"> Include dish photos (uses more ink)</label>
+  <label class="keep"><input type="checkbox" id="pdsheets" checked> Start every recipe on a front side (leaves a blank back when a recipe takes an odd number of pages). Best for double-sided printing: changing a recipe later only replaces its own sheets.</label>
   <label class="keep"><input type="checkbox" id="pdnums" checked> Show page numbers (turn off if you plan to add or swap pages)</label>
   <button id="pd">Download printer-friendly cookbook</button>
   <div class="sub" id="lastpd" style="margin-top:6px"></div>
@@ -286,6 +287,7 @@ label{display:block;font-weight:600;margin:14px 0 4px;font-size:15px}
   <input type="date" id="chdate" style="margin-top:8px" hidden aria-label="Changed since this date">
   <div id="chinfo" class="sub chg" style="margin:10px 0"></div>
   <label class="keep"><input type="checkbox" id="chnb" checked> Also include the recipe before and after each one, since double-sided sheets share pages</label>
+  <div class="sub" id="chnote"></div>
   <label class="keep"><input type="checkbox" id="chidx" checked> Include the full index at the front (several pages in a big cookbook)</label>
   <div class="cookrow" style="flex-wrap:wrap"><button id="chprint">Download pages for new and changed recipes</button><button id="chmark">Mark as up to date</button></div>
   <h3>Restore from a backup file</h3>
@@ -356,6 +358,7 @@ const store = {
 };
 const db = supabase.createClient(SB_URL, SB_KEY, {auth: {storage: store}});
 const $ = s => document.querySelector(s);
+const tcmp = (x, y) => String(x).replace(/,/g, '').localeCompare(String(y).replace(/,/g, ''));
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let me = null, recipes = [], ratings = [], urls = {}, filt = null, editing = null, tabSet = false;
 
@@ -459,9 +462,9 @@ function render(){
     cookMatch(r));
   const so = $('#sort').value;
   if (so === 'top') list.sort((a,b) => (avg(b.id)?.v||0) - (avg(a.id)?.v||0));
-  if (so === 'az') list.sort((a,b) => a.title.localeCompare(b.title));
-  if (so === 'cooked') list.sort((a,b) => cooksOf(b.id).length - cooksOf(a.id).length || a.title.localeCompare(b.title));
-  if (so === 'recent') list.sort((a,b) => (cooksOf(b.id)[0]?.cooked_on || '').localeCompare(cooksOf(a.id)[0]?.cooked_on || '') || a.title.localeCompare(b.title));
+  if (so === 'az') list.sort((a,b) => tcmp(a.title, b.title));
+  if (so === 'cooked') list.sort((a,b) => cooksOf(b.id).length - cooksOf(a.id).length || tcmp(a.title, b.title));
+  if (so === 'recent') list.sort((a,b) => (cooksOf(b.id)[0]?.cooked_on || '').localeCompare(cooksOf(a.id)[0]?.cooked_on || '') || tcmp(a.title, b.title));
   const item = (r, ctx) => {
     const a = avg(r.id), rv = r.types.includes(REVIEW) && ctx !== REVIEW, un = isUns(r) && ctx !== UNS;
     return `<button class="item" data-id="${r.id}">${SHOW_ICONS ? plate(r, urls[r.photo_path]) : ''}<span class="it"><span class="tt">${esc(r.title)}</span><span class="sub">${esc(r.types.filter(t => t !== REVIEW).join(', '))}${cooksOf(r.id).length ? esc(' · Cooked ' + cooksOf(r.id).length + (cooksOf(r.id).length === 1 ? ' time' : ' times')) : ''}</span></span>${rv ? '<span class="rev">Needs review</span>' : ''}${un ? '<span class="uns">Unsorted</span>' : ''}<span class="stars" title="${a ? a.v.toFixed(1) : 'Not rated yet'}">${a ? starText(a.v) : ''}</span></button>`;
@@ -527,7 +530,7 @@ function paintHistory(){
   const w = $('#hwin').value, cut = w === 'all' ? null : w * 1;
   const inWin = cooks.filter(c => cut === null || daysAgo(c.cooked_on) <= cut);
   const by = new Map(); inWin.forEach(c => by.set(c.recipe_id, (by.get(c.recipe_id) || 0) + 1));
-  const rows = [...by].map(([id, n]) => [recipes.find(r => r.id === id), n]).filter(x => x[0]).sort((a, b) => b[1] - a[1] || a[0].title.localeCompare(b[0].title));
+  const rows = [...by].map(([id, n]) => [recipes.find(r => r.id === id), n]).filter(x => x[0]).sort((a, b) => b[1] - a[1] || tcmp(a[0].title, b[0].title));
   const ing = new Map();
   rows.forEach(([r, n]) => { new Set((r.ingredients || []).map(i => foodOf(i.text)).filter(Boolean).map(f => f.join('|'))).forEach(k => ing.set(k, (ing.get(k) || 0) + n)); });
   const grp = g => [...ing].filter(([k]) => k.startsWith(g + '|')).map(([k, n]) => [k.split('|')[1], n]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 10);
@@ -557,9 +560,10 @@ function show(id){
     ${r.source ? `<p class="sub">From: ${src}</p>` : ''}
     <h3>Cooking history</h3>
     <div id="cooksec"></div>
-    <div class="acts"><button id="del" class="link">Delete</button><span><button id="addplan">Add to meal plan</button> <button id="ed">Edit</button> <button class="pri" id="cl">Close</button></span></div>`;
+    <div class="acts"><button id="del" class="link">Delete</button><span><button id="pr1">Print this recipe</button> <button id="addplan">Add to meal plan</button> <button id="ed">Edit</button> <button class="pri" id="cl">Close</button></span></div>`;
   paintCooks(r.id);
   paintPlanBtn(r.id);
+  $('#pr1').onclick = () => buildPrintable([r], new Set(), false);
   $('#vin').querySelectorAll('.rate button').forEach(b => b.onclick = async () => {
     const {error} = await db.from('ratings').upsert({recipe_id:id, user_id:me.id, stars:+b.dataset.n, updated_at:new Date().toISOString()});
     if (error) return toast('Could not save rating: ' + error.message);
@@ -925,6 +929,7 @@ async function buildPrintable(only, nb, withIdx){
   nb = nb || new Set();
   const btn = $(only ? '#chprint' : '#pd'), label = btn.textContent; btn.disabled = true;
   const pool = only || recipes;
+  const sheet = !!only || $('#pdsheets').checked;
   try {
     const imgs = {};
     if ($('#pdphotos').checked){
@@ -938,9 +943,9 @@ async function buildPrintable(only, nb, withIdx){
       }
     }
     const typesOf = r => r.types.filter(t => t !== REVIEW);
-    const sorted = [...pool].sort((a, b) => a.title.localeCompare(b.title));
+    const sorted = [...pool].sort((a, b) => tcmp(a.title, b.title));
     const g = new Map();
-    [...recipes].sort((a, b) => a.title.localeCompare(b.title)).forEach(r => (typesOf(r).length ? typesOf(r) : [UNS]).forEach(t => { if (!g.has(t)) g.set(t, []); g.get(t).push(r.title); }));
+    [...recipes].sort((a, b) => tcmp(a.title, b.title)).forEach(r => (typesOf(r).length ? typesOf(r) : [UNS]).forEach(t => { if (!g.has(t)) g.set(t, []); g.get(t).push(r.title); }));
     const keys = [...g.keys()].sort((x, y) => x === UNS ? 1 : y === UNS ? -1 : x.localeCompare(y));
     const idx = keys.map(k => `<div class="g"><h3>${esc(k)}</h3><ul>${g.get(k).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div>`).join('');
     const body = sorted.map(r => {
@@ -957,12 +962,12 @@ async function buildPrintable(only, nb, withIdx){
         + (r.source ? `<p class="m">From: ${esc(r.source)}</p>` : '') + `</section>`;
     }).join('');
     const css = `@page{margin:.75in .7in}body{font:11.5pt/1.45 Georgia,'Times New Roman',serif;color:#000;background:#fff;max-width:7in;margin:0 auto;padding:16px}h1{font-size:30pt;margin:0 0 4pt}h2{font-size:18pt;margin:0 0 2pt}h3{font-size:12pt;margin:10pt 0 3pt}.m{color:#333;font-size:10pt;margin:1pt 0}.cover{page-break-after:always}.idx{columns:2;font-size:10pt}.g{break-inside:avoid;margin-bottom:8pt}.g h3{margin:0 0 2pt}.g ul{margin:0;padding-left:14pt}.r{padding:0;break-before:page;page-break-before:always}.r:first-of-type{break-before:auto}img{max-width:2.2in;max-height:1.8in;float:right;margin:0 0 6pt 10pt}ul,ol{margin:2pt 0 0;padding-left:18pt}li{margin:1.5pt 0}button{font:inherit;padding:8px 14px;margin-bottom:14px}@media print{.noprint{display:none}body{padding:0}}`;
-    const doc = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chandler Family Cookbook</title><style>${only ? css + '.r,.r:first-of-type{break-before:right;page-break-before:right}' : css}</style><style id="pns" media="${$('#pdnums').checked ? 'all' : 'not all'}">@page{@bottom-center{content:counter(page);font:10pt Georgia,serif}}</style></head><body><div class="noprint"><button onclick="window.print()">Print or save as PDF</button> <label style="margin-left:10px"><input type="checkbox" id="pn" ${$('#pdnums').checked ? 'checked' : ''} onchange="document.getElementById('pns').media=this.checked?'all':'not all'"> Page numbers</label></div><div class="cover"><h1>Chandler Family Cookbook</h1><p class="m">${recipes.length} recipes${only ? ', with ' + pool.length + ' pages below (' + (pool.length - nb.size) + ' new or changed' + (nb.size ? ', ' + nb.size + ' neighbors' : '') + '). Each recipe starts on a front side, so a blank back page is expected' : ''}, saved ${new Date().toLocaleDateString()}</p>${only ? `<div class="noprint" style="background:#f3f3f3;border:1px solid #ccc;padding:8px 12px;margin:10px 0;font-size:11pt"><b>This file has ${pool.length} recipe page${pool.length === 1 ? '' : 's'}</b>${withIdx === false ? '' : ', after the index'}: ${sorted.map(r => `<a href="#r-${r.id}">${esc(r.title)}</a>${nb.has(r.id) ? ' (neighbor)' : ''}`).join('; ')}.</div>` : ''}${only && withIdx === false ? '' : `<h2 style="margin-top:18pt">Recipes by section</h2><div class="idx">${idx}</div>`}</div>${body}</body></html>`;
+    const doc = `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Chandler Family Cookbook</title><style>${sheet ? css + '@page{size:letter}' : css}</style><style id="pns" media="${$('#pdnums').checked ? 'all' : 'not all'}">@page{@bottom-center{content:counter(page);font:10pt Georgia,serif}}</style></head><body><div class="noprint"><button onclick="window.print()">Print or save as PDF</button> <label style="margin-left:10px"><input type="checkbox" id="pn" ${$('#pdnums').checked ? 'checked' : ''} onchange="document.getElementById('pns').media=this.checked?'all':'not all'"> Page numbers</label></div><div class="cover"><h1>Chandler Family Cookbook</h1><p class="m">${recipes.length} recipes${only ? ', with ' + pool.length + ' pages below (' + (pool.length - nb.size) + ' new or changed' + (nb.size ? ', ' + nb.size + ' neighbors' : '') + '). Each recipe starts on a front side, so a blank back page is expected' : sheet ? '. Each recipe starts on a front side, so blank back pages are expected' : ''}, saved ${new Date().toLocaleDateString()}</p>${only ? `<div class="noprint" style="background:#f3f3f3;border:1px solid #ccc;padding:8px 12px;margin:10px 0;font-size:11pt"><b>This file has ${pool.length} recipe page${pool.length === 1 ? '' : 's'}</b>${withIdx === false ? '' : ', after the index'}: ${sorted.map(r => `<a href="#r-${r.id}">${esc(r.title)}</a>${nb.has(r.id) ? ' (neighbor)' : ''}`).join('; ')}.</div>` : ''}${only && withIdx === false ? '' : `<h2 style="margin-top:18pt">Recipes by section</h2><div class="idx">${idx}</div>`}</div>${body}${sheet ? '<script>(function(){var PH=9.5*96;function fit(){var h0=document.createElement("div");h0.style.cssText="position:absolute;left:-9999px;top:0;width:7in;visibility:hidden";document.body.appendChild(h0);var els=document.querySelectorAll(".cover,.r");for(var i=0;i<els.length;i++){var e=els[i];e.style.minHeight="";var c=e.cloneNode(true);c.style.minHeight="";c.querySelectorAll(".noprint").forEach(function(x){x.remove()});h0.appendChild(c);var h=c.getBoundingClientRect().height;h0.removeChild(c);var n=Math.max(1,Math.ceil((h+30)/PH));if(n%2)n++;e.style.minHeight=(n*PH-4)+"px"}document.body.removeChild(h0)}window.addEventListener("load",fit);window.addEventListener("beforeprint",fit)})();<\/script>' : ''}</body></html>`;
     const a2 = document.createElement('a');
     a2.href = URL.createObjectURL(new Blob([doc], {type: 'text/html'}));
     a2.download = 'family-cookbook-' + (only ? 'changed-pages-' : 'printable-') + new Date().toISOString().slice(0, 10) + '.html';
     a2.click();
-    if (!only) saveBase('print', 'pd');
+    if (!only){ saveBase('print', 'pd'); try { localStorage.setItem('cb_sheets', sheet ? '1' : '0'); } catch (e) {} }
     toast(only ? 'Pages for changed recipes downloaded' : 'Printer-friendly cookbook downloaded');
   } catch (err) { toast('Could not make the printable cookbook: ' + err.message); }
   btn.textContent = label; btn.disabled = false;
@@ -981,6 +986,7 @@ $('#bkbtn').onclick = () => {
   const nc = recipes.filter(r => fixCaps(r.title) !== r.title).length;
   $('#capsinfo').textContent = nc ? `${nc} recipe title${nc === 1 ? ' is' : 's are'} in all capitals.` : 'No titles are in all capitals.';
   $('#capsfix').disabled = !nc;
+  try { $('#chnb').checked = localStorage.getItem('cb_sheets') !== '1'; } catch (e) {}
   paintChanges(); paintLast();
   $('#bk').showModal();
 };
@@ -997,7 +1003,7 @@ $('#rd').onclick = async () => {
         if (data) imgs[withPhoto[i].id] = await new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(data); });
       } catch (e) { /* skip a photo that cannot be read */ }
     }
-    const sorted = [...recipes].sort((a, b) => a.title.localeCompare(b.title));
+    const sorted = [...recipes].sort((a, b) => tcmp(a.title, b.title));
     const toc = sorted.map(r => `<li><a href="#r-${r.id}">${esc(r.title)}</a></li>`).join('');
     const body = sorted.map(r => {
       const a = avg(r.id);
@@ -1184,7 +1190,7 @@ function paintCal(){
     }).join('');
     if (calMode === 'day'){
       if (calDay <= todayStr()){
-        body.insertAdjacentHTML('beforeend', `<div class="cookrow" style="margin-top:12px"><select id="caladdsel" aria-label="Recipe cooked"><option value="">Add a recipe cooked this day...</option>${[...recipes].sort((a, b) => a.title.localeCompare(b.title)).map(r => `<option value="${r.id}">${esc(r.title)}</option>`).join('')}</select><button class="pri" id="caladd">Add</button></div>`);
+        body.insertAdjacentHTML('beforeend', `<div class="cookrow" style="margin-top:12px"><select id="caladdsel" aria-label="Recipe cooked"><option value="">Add a recipe cooked this day...</option>${[...recipes].sort((a, b) => tcmp(a.title, b.title)).map(r => `<option value="${r.id}">${esc(r.title)}</option>`).join('')}</select><button class="pri" id="caladd">Add</button></div>`);
         $('#caladd').onclick = async () => {
           const id = $('#caladdsel').value; if (!id) return;
           $('#caladd').disabled = true;
@@ -1274,7 +1280,7 @@ function paintPlan(){
   $('#mpsel').innerHTML = picked.length ? picked.map(r => `<span>${esc(r.title)}<button data-rm="${r.id}" aria-label="Remove ${esc(r.title)}">&times;</button></span>`).join('') : '<span class="sub" style="background:none;padding:0">No recipes picked yet.</span>';
   const q = $('#mpq').value.trim().toLowerCase().split(',').map(x => x.trim()).filter(Boolean);
   let found = recipes.filter(r => !inPlan(r.id) && q.every(t => r.title.toLowerCase().includes(t) || (r.ingredient_names || []).some(n => n.includes(t))));
-  found = [...found].sort((a, b) => a.title.localeCompare(b.title));
+  found = [...found].sort((a, b) => tcmp(a.title, b.title));
   const shown = found.slice(0, 40);
   $('#mpfind').innerHTML = (shown.length ? shown.map(r => `<div class="row"><span>${esc(r.title)}</span><button data-add="${r.id}">Add</button></div>`).join('') : '<div class="row sub">No matching recipes.</div>') + (found.length > 40 ? `<div class="row sub">${found.length - 40} more. Type to narrow the search.</div>` : '');
   $('#mpout').innerHTML = picked.length ? '<h3 style="font-size:22px">Shopping list</h3>' + Object.entries(groups).filter(x => x[1].length).map(([k, a]) => `<h3>${k}</h3><ul>${a.map((x, i) => `<li><input type="checkbox" aria-label="Got it"><span class="x">${esc(x.line)}${x.from.length > 1 ? `<span class="fr">${esc(x.from.join(', '))}</span>` : ''}</span></li>`).join('')}</ul>`).join('') : '';
@@ -1339,6 +1345,8 @@ function diffDate(str){
 }
 function curDiff(){ const k = $('#chbase').value; return k === 'date' ? diffDate($('#chdate').value) : diffBase(k); }
 function paintChanges(){
+  let sb = false; try { sb = localStorage.getItem('cb_sheets') === '1'; } catch (e) {}
+  $('#chnote').textContent = sb ? 'Your last printed cookbook started every recipe on its own sheet, so neighbors are not needed. Turn this on only if sheets were shared.' : 'Your last printed cookbook let recipes share sheets. Reprint the whole cookbook once with "Start every recipe on a front side" checked, and later updates will only need the changed recipes.';
   const kind = $('#chbase').value, info = $('#chinfo');
   $('#chdate').hidden = kind !== 'date'; $('#chmark').hidden = kind === 'date';
   const d = curDiff();
@@ -1363,8 +1371,13 @@ $('#chprint').onclick = () => {
   const d = curDiff(); if (!d) return;
   const targets = [...d.added, ...d.changed.map(x => x.r)], ids = new Set(targets.map(r => r.id)), nb = new Set();
   if ($('#chnb').checked){
-    const all = [...recipes].sort((x, y) => x.title.localeCompare(y.title));
+    const all = [...recipes].sort((x, y) => tcmp(x.title, y.title));
     all.forEach((r, i) => { if (ids.has(r.id)) [all[i - 1], all[i + 1]].forEach(n => { if (n && !ids.has(n.id)) nb.add(n.id); }); });
+  }
+  if ($('#chidx').checked){
+    const first = [...recipes].sort((x, y) => tcmp(x.title, y.title))[0];
+    let sb = false; try { sb = localStorage.getItem('cb_sheets') === '1'; } catch (e) {}
+    if (first && !ids.has(first.id) && !sb) nb.add(first.id);
   }
   const pool = recipes.filter(r => ids.has(r.id) || nb.has(r.id));
   buildPrintable(pool, nb, $('#chidx').checked);
